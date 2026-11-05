@@ -1,7 +1,55 @@
 
+"use client";
+
 import Image from "next/image";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 export default function Home() {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    const checkSession = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      setIsLoggedIn(!!session);
+      setAuthLoading(false);
+    };
+
+    checkSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsLoggedIn(!!session);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+
+    const { error } = await supabase.auth.signOut();
+
+    setLoggingOut(false);
+
+    if (error) {
+      alert("Unable to log out. Please try again.");
+      return;
+    }
+
+    setIsLoggedIn(false);
+    window.location.href = "/";
+  };
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
 
@@ -36,19 +84,35 @@ export default function Home() {
               <a href="#spotlight">Spotlight</a>
             </div>
 
-            <a
-              href="/login"
-              className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold"
-            >
-              Student Login
-            </a>
+            {!authLoading && (
+              <>
+                {!isLoggedIn ? (
+                  <>
+                    <a
+                      href="/login"
+                      className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold"
+                    >
+                      Student Login
+                    </a>
 
-            <a
-              href="/signup"
-              className="bg-green-500 hover:bg-green-400 text-white px-4 md:px-5 py-2 rounded-lg font-semibold"
-            >
-              Sign Up
-            </a>
+                    <a
+                      href="/signup"
+                      className="bg-green-500 hover:bg-green-400 text-white px-4 md:px-5 py-2 rounded-lg font-semibold"
+                    >
+                      Sign Up
+                    </a>
+                  </>
+                ) : (
+                  <button
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                    className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold disabled:opacity-50"
+                  >
+                    {loggingOut ? "Logging Out..." : "Logout"}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
       </nav>
@@ -73,12 +137,14 @@ export default function Home() {
           </p>
 
           <div className="flex flex-wrap gap-4 mt-9">
-            <a
-              href="/signup"
-              className="bg-white text-green-950 px-7 py-3 rounded-lg font-bold hover:bg-green-100"
-            >
-              Get Started →
-            </a>
+            {!authLoading && !isLoggedIn && (
+              <a
+                href="/signup"
+                className="bg-white text-green-950 px-7 py-3 rounded-lg font-bold hover:bg-green-100"
+              >
+                Get Started →
+              </a>
+            )}
 
             <a
               href="#materials"
