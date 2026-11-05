@@ -9,6 +9,7 @@ type Course = {
   id: string;
   curriculum: string;
   academic_year: number;
+  semester: string;
   course_code: string;
   course_name: string;
   created_at: string;
@@ -20,6 +21,7 @@ export default function ManageCourses() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [curriculum, setCurriculum] = useState("Old Curriculum");
   const [academicYear, setAcademicYear] = useState("1");
+  const [semester, setSemester] = useState("First Semester");
   const [courseCode, setCourseCode] = useState("");
   const [courseName, setCourseName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -63,6 +65,7 @@ export default function ManageCourses() {
       .select("*")
       .order("curriculum")
       .order("academic_year")
+      .order("semester")
       .order("course_code");
 
     if (error) {
@@ -93,6 +96,7 @@ export default function ManageCourses() {
       const { error } = await supabase.from("courses").insert({
         curriculum,
         academic_year: Number(academicYear),
+        semester,
         course_code: courseCode.trim().toUpperCase(),
         course_name: courseName.trim(),
         created_by: user.id,
@@ -174,7 +178,7 @@ export default function ManageCourses() {
         </h1>
 
         <p className="text-slate-600 mt-2">
-          Create and organise courses under each curriculum and academic year.
+          Organise courses by curriculum, academic year and semester.
         </p>
 
         <form
@@ -209,6 +213,18 @@ export default function ManageCourses() {
               <option value="3">Year 3</option>
               <option value="4">Year 4</option>
               <option value="5">Year 5</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-bold mb-2">Semester</label>
+            <select
+              value={semester}
+              onChange={(e) => setSemester(e.target.value)}
+              className="w-full border rounded-lg p-3 bg-white"
+            >
+              <option value="First Semester">First Semester</option>
+              <option value="Second Semester">Second Semester</option>
             </select>
           </div>
 
@@ -267,62 +283,80 @@ export default function ManageCourses() {
               No course folders created yet.
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-8">
               {["Old Curriculum", "New Curriculum"].map((type) => (
                 <div key={type}>
-                  <h3 className="text-xl font-bold text-green-900 mb-3">
+                  <h3 className="text-xl font-bold text-green-900 mb-4">
                     {type}
                   </h3>
 
-                  {[1, 2, 3, 4, 5].map((year) => {
-                    const yearCourses = courses.filter(
-                      (course) =>
-                        course.curriculum === type &&
-                        course.academic_year === year
-                    );
+                  {[1, 2, 3, 4, 5].map((year) => (
+                    <div
+                      key={year}
+                      className="bg-white rounded-xl border p-5 mb-5"
+                    >
+                      <h4 className="font-bold text-lg mb-4">
+                        Year {year}
+                      </h4>
 
-                    return (
-                      <div
-                        key={year}
-                        className="bg-white rounded-xl border p-5 mb-4"
-                      >
-                        <h4 className="font-bold text-lg mb-3">
-                          Year {year}
-                        </h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        {["First Semester", "Second Semester"].map(
+                          (sem) => {
+                            const semesterCourses = courses.filter(
+                              (course) =>
+                                course.curriculum === type &&
+                                course.academic_year === year &&
+                                course.semester === sem
+                            );
 
-                        {yearCourses.length === 0 ? (
-                          <p className="text-slate-500 text-sm">
-                            No courses added yet.
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            {yearCourses.map((course) => (
+                            return (
                               <div
-                                key={course.id}
-                                className="flex flex-wrap justify-between items-center gap-3 border-b pb-3"
+                                key={sem}
+                                className="border rounded-xl p-4"
                               >
-                                <div>
-                                  <p className="font-bold">
-                                    {course.course_code}
-                                  </p>
-                                  <p className="text-sm text-slate-600">
-                                    {course.course_name}
-                                  </p>
-                                </div>
+                                <h5 className="font-bold text-green-900 mb-3">
+                                  {sem}
+                                </h5>
 
-                                <button
-                                  onClick={() => handleDeleteCourse(course)}
-                                  className="text-red-600 font-semibold text-sm"
-                                >
-                                  Delete
-                                </button>
+                                {semesterCourses.length === 0 ? (
+                                  <p className="text-slate-500 text-sm">
+                                    No courses added yet.
+                                  </p>
+                                ) : (
+                                  <div className="space-y-3">
+                                    {semesterCourses.map((course) => (
+                                      <div
+                                        key={course.id}
+                                        className="flex flex-wrap justify-between items-center gap-3 border-b pb-3"
+                                      >
+                                        <div>
+                                          <p className="font-bold">
+                                            {course.course_code}
+                                          </p>
+                                          <p className="text-sm text-slate-600">
+                                            {course.course_name}
+                                          </p>
+                                        </div>
+
+                                        <button
+                                          onClick={() =>
+                                            handleDeleteCourse(course)
+                                          }
+                                          className="text-red-600 font-semibold text-sm"
+                                        >
+                                          Delete
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
-                            ))}
-                          </div>
+                            );
+                          }
                         )}
                       </div>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

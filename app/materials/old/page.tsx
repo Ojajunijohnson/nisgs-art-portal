@@ -10,6 +10,7 @@ type Course = {
   course_code: string;
   course_name: string;
   academic_year: number;
+  semester: string;
 };
 
 type Material = {
@@ -27,12 +28,15 @@ export default function OldCurriculum() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [selectedSemester, setSelectedSemester] = useState<string | null>(null);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [materialsLoading, setMaterialsLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const semesters = ["First Semester", "Second Semester"];
 
   useEffect(() => {
     async function checkAccess() {
@@ -79,9 +83,10 @@ export default function OldCurriculum() {
 
     const { data, error } = await supabase
       .from("courses")
-      .select("id, course_code, course_name, academic_year")
+      .select("id, course_code, course_name, academic_year, semester")
       .eq("curriculum", "Old Curriculum")
       .order("academic_year")
+      .order("semester")
       .order("course_code");
 
     if (error) {
@@ -119,6 +124,8 @@ export default function OldCurriculum() {
     if (selectedCourse) {
       setSelectedCourse(null);
       setMaterials([]);
+    } else if (selectedSemester) {
+      setSelectedSemester(null);
     } else {
       setSelectedYear(null);
     }
@@ -163,6 +170,10 @@ export default function OldCurriculum() {
     (course) => course.academic_year === selectedYear
   );
 
+  const semesterCourses = yearCourses.filter(
+    (course) => course.semester === selectedSemester
+  );
+
   return (
     <main className="min-h-screen bg-slate-50">
       <nav className="bg-green-950 text-white px-6 py-5">
@@ -193,7 +204,7 @@ export default function OldCurriculum() {
             </h1>
 
             <p className="text-slate-600 mt-2">
-              Browse academic materials by academic year and course.
+              Browse academic materials by year, semester and course.
             </p>
           </div>
 
@@ -222,6 +233,7 @@ export default function OldCurriculum() {
           <p className="mt-8">Loading course folders...</p>
         ) : (
           <>
+            {/* Academic Years */}
             {selectedYear === null && (
               <div className="mt-10">
                 <h2 className="text-xl font-bold text-green-950 mb-5">
@@ -255,67 +267,121 @@ export default function OldCurriculum() {
               </div>
             )}
 
-            {selectedYear !== null && !selectedCourse && (
-              <div className="mt-10">
-                <button
-                  onClick={goBack}
-                  className="text-green-800 font-semibold mb-6 hover:underline"
-                >
-                  ← Back to Academic Years
-                </button>
+            {/* Semesters */}
+            {selectedYear !== null &&
+              selectedSemester === null &&
+              !selectedCourse && (
+                <div className="mt-10">
+                  <button
+                    onClick={goBack}
+                    className="text-green-800 font-semibold mb-6 hover:underline"
+                  >
+                    ← Back to Academic Years
+                  </button>
 
-                <h2 className="text-2xl font-bold text-green-950 mb-5">
-                  Year {selectedYear} Course Folders
-                </h2>
+                  <h2 className="text-2xl font-bold text-green-950 mb-5">
+                    Year {selectedYear}
+                  </h2>
 
-                {yearCourses.length === 0 ? (
-                  <div className="bg-white p-8 rounded-xl shadow-sm">
-                    <p className="text-slate-600">
-                      No course folders have been created for this year yet.
-                    </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    {semesters.map((semester) => {
+                      const count = yearCourses.filter(
+                        (course) => course.semester === semester
+                      ).length;
+
+                      return (
+                        <button
+                          key={semester}
+                          onClick={() => setSelectedSemester(semester)}
+                          className="bg-white border border-slate-200 rounded-xl p-8 text-left shadow-sm hover:shadow-md hover:border-green-700 transition"
+                        >
+                          <div className="text-green-700 text-3xl mb-3">
+                            📚
+                          </div>
+
+                          <h3 className="text-xl font-bold text-green-950">
+                            {semester}
+                          </h3>
+
+                          <p className="text-slate-500 mt-2">
+                            {count} course folders
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {yearCourses.map((course) => (
-                      <button
-                        key={course.id}
-                        onClick={() => openCourse(course)}
-                        className="bg-white border border-slate-200 rounded-xl p-6 text-left shadow-sm hover:shadow-md hover:border-green-700 transition"
-                      >
-                        <div className="text-green-700 text-3xl mb-3">
-                          📂
-                        </div>
+                </div>
+              )}
 
-                        <span className="text-sm font-bold text-green-700">
-                          {course.course_code}
-                        </span>
+            {/* Course Folders */}
+            {selectedYear !== null &&
+              selectedSemester !== null &&
+              !selectedCourse && (
+                <div className="mt-10">
+                  <button
+                    onClick={goBack}
+                    className="text-green-800 font-semibold mb-6 hover:underline"
+                  >
+                    ← Back to Semesters
+                  </button>
 
-                        <h3 className="text-lg font-bold text-green-950 mt-2">
-                          {course.course_name}
-                        </h3>
+                  <h2 className="text-2xl font-bold text-green-950 mb-5">
+                    Year {selectedYear} - {selectedSemester}
+                  </h2>
 
-                        <p className="text-slate-500 text-sm mt-2">
-                          Open course folder →
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                  {semesterCourses.length === 0 ? (
+                    <div className="bg-white p-8 rounded-xl shadow-sm">
+                      <p className="text-slate-600">
+                        No course folders have been created for this semester yet.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                      {semesterCourses.map((course) => (
+                        <button
+                          key={course.id}
+                          onClick={() => openCourse(course)}
+                          className="bg-white border border-slate-200 rounded-xl p-6 text-left shadow-sm hover:shadow-md hover:border-green-700 transition"
+                        >
+                          <div className="text-green-700 text-3xl mb-3">
+                            📂
+                          </div>
 
+                          <span className="text-sm font-bold text-green-700">
+                            {course.course_code}
+                          </span>
+
+                          <h3 className="text-lg font-bold text-green-950 mt-2">
+                            {course.course_name}
+                          </h3>
+
+                          <p className="text-slate-500 text-sm mt-2">
+                            Open course folder →
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+            {/* Course Materials */}
             {selectedCourse && (
               <div className="mt-10">
                 <button
                   onClick={goBack}
                   className="text-green-800 font-semibold mb-6 hover:underline"
                 >
-                  ← Back to Year {selectedYear}
+                  ← Back to {selectedSemester}
                 </button>
 
                 <h2 className="text-2xl font-bold text-green-950">
                   {selectedCourse.course_code} - {selectedCourse.course_name}
                 </h2>
+
+                <p className="text-slate-600 mt-2">
+                  Year {selectedYear} | {selectedSemester}
+                </p>
 
                 <p className="text-slate-600 mt-2">
                   Approved academic materials for this course.
