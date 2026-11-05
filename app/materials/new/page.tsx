@@ -21,6 +21,45 @@ export default function NewCurriculum() {
   const [message, setMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
+  useEffect(() => {
+    async function checkAccess() {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, verification_status")
+        .eq("id", user.id)
+        .single();
+
+      if (profileError || !profile) {
+        router.replace("/login");
+        return;
+      }
+
+      const isAdmin = profile.role === "admin";
+      const isVerifiedStudent =
+        profile.role === "student" &&
+        profile.verification_status === "verified";
+
+      if (!isAdmin && !isVerifiedStudent) {
+        router.replace("/login");
+        return;
+      }
+
+      await loadMaterials();
+    }
+
+    checkAccess();
+  }, [router]);
+
   async function loadMaterials() {
     setLoading(true);
 
@@ -39,10 +78,6 @@ export default function NewCurriculum() {
 
     setLoading(false);
   }
-
-  useEffect(() => {
-    loadMaterials();
-  }, []);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -130,7 +165,7 @@ export default function NewCurriculum() {
 
         {loading ? (
           <p className="text-gray-700">
-            Loading materials...
+            Checking access and loading materials...
           </p>
         ) : materials.length === 0 ? (
           <div className="bg-white p-8 rounded-xl shadow text-center">

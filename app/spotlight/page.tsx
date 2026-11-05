@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 type Spotlight = {
@@ -12,15 +14,31 @@ type Spotlight = {
 };
 
 export default function SpotlightPage() {
+  const router = useRouter();
+
   const [spotlights, setSpotlights] = useState<Spotlight[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [currentYear, setCurrentYear] = useState("2026");
 
   useEffect(() => {
-    setCurrentYear(String(new Date().getFullYear()));
-    loadSpotlights();
-  }, []);
+    async function checkAccess() {
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (error || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      setCurrentYear(String(new Date().getFullYear()));
+      await loadSpotlights();
+    }
+
+    checkAccess();
+  }, [router]);
 
   async function loadSpotlights() {
     const { data, error } = await supabase
@@ -63,7 +81,7 @@ export default function SpotlightPage() {
       <section className="max-w-6xl mx-auto px-6 py-14">
         {loading ? (
           <p className="text-center text-slate-600">
-            Loading spotlight posts...
+            Checking access and loading spotlight posts...
           </p>
         ) : message ? (
           <p className="text-center text-red-600">{message}</p>
