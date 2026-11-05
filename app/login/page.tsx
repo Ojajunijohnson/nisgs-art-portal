@@ -12,6 +12,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
 
@@ -69,6 +70,35 @@ export default function LoginPage() {
     }
   };
 
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      setIsError(true);
+      setMessage("Please enter your registered email address first.");
+      return;
+    }
+
+    setResetLoading(true);
+    setMessage("");
+    setIsError(false);
+
+    const { error } = await supabase.auth.resetPasswordForEmail(
+      email.trim(),
+      {
+        redirectTo: `${window.location.origin}/reset-password`,
+      }
+    );
+
+    setResetLoading(false);
+
+    if (error) {
+      setIsError(true);
+      setMessage(error.message);
+      return;
+    }
+
+    setMessage("If an account exists for this email, a password reset link will be sent. Please check your inbox.");
+  };
+
   return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
@@ -113,6 +143,17 @@ export default function LoginPage() {
               className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-700"
               placeholder="Enter your password"
             />
+
+            <div className="text-right mt-2">
+              <button
+                type="button"
+                onClick={handleForgotPassword}
+                disabled={resetLoading}
+                className="text-sm text-green-800 font-semibold hover:underline disabled:opacity-50"
+              >
+                {resetLoading ? "Sending link..." : "Forgot Password?"}
+              </button>
+            </div>
           </div>
 
           <button
