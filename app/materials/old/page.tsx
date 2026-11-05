@@ -23,8 +23,43 @@ export default function OldCurriculum() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    loadMaterials();
-  }, []);
+    async function checkAccess() {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        router.replace("/login");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, verification_status")
+        .eq("id", user.id)
+        .single();
+
+      if (profileError || !profile) {
+        router.replace("/login");
+        return;
+      }
+
+      const isAdmin = profile.role === "admin";
+      const isVerifiedStudent =
+        profile.role === "student" &&
+        profile.verification_status === "verified";
+
+      if (!isAdmin && !isVerifiedStudent) {
+        router.replace("/login");
+        return;
+      }
+
+      await loadMaterials();
+    }
+
+    checkAccess();
+  }, [router]);
 
   async function loadMaterials() {
     setLoading(true);
@@ -134,7 +169,7 @@ export default function OldCurriculum() {
         )}
 
         {loading ? (
-          <p className="mt-8">Loading materials...</p>
+          <p className="mt-8">Checking access and loading materials...</p>
         ) : materials.length === 0 ? (
           <div className="mt-8 bg-white p-8 rounded-xl shadow-sm">
             <p className="text-slate-600">
