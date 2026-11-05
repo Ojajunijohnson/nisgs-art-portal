@@ -1,18 +1,31 @@
 
+import Image from "next/image";
+
 export default function Home() {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900">
 
       {/* Navigation */}
-      <nav className="bg-green-950 text-white px-6 py-5">
+      <nav className="bg-green-950 text-white px-6 py-4">
         <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div>
-            <h1 className="text-xl font-bold tracking-wide">
-              NISGS ART
-            </h1>
-            <p className="text-xs text-green-200">
-              UNILAG CHAPTER
-            </p>
+          <div className="flex items-center gap-3">
+            <Image
+              src="/nisgs-logo.png"
+              alt="NISGS ART Logo"
+              width={55}
+              height={55}
+              className="w-[55px] h-[55px] object-contain shrink-0"
+              priority
+            />
+
+            <div>
+              <h1 className="text-xl font-bold tracking-wide">
+                NISGS ART
+              </h1>
+              <p className="text-xs text-green-200">
+                UNILAG CHAPTER
+              </p>
+            </div>
           </div>
 
           <div className="flex gap-3 md:gap-7 items-center text-sm">
