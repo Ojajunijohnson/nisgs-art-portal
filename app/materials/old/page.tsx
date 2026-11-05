@@ -5,6 +5,13 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
+type Course = {
+  id: string;
+  course_code: string;
+  course_name: string;
+  academic_year: number;
+};
+
 type Material = {
   id: number;
   title: string;
@@ -17,8 +24,13 @@ type Material = {
 export default function OldCurriculum() {
   const router = useRouter();
 
+  const [courses, setCourses] = useState<Course[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+
   const [loading, setLoading] = useState(true);
+  const [materialsLoading, setMaterialsLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -55,19 +67,42 @@ export default function OldCurriculum() {
         return;
       }
 
-      await loadMaterials();
+      await loadCourses();
     }
 
     checkAccess();
   }, [router]);
 
-  async function loadMaterials() {
+  async function loadCourses() {
     setLoading(true);
+    setMessage("");
+
+    const { data, error } = await supabase
+      .from("courses")
+      .select("id, course_code, course_name, academic_year")
+      .eq("curriculum", "Old Curriculum")
+      .order("academic_year")
+      .order("course_code");
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setCourses(data || []);
+    }
+
+    setLoading(false);
+  }
+
+  async function openCourse(course: Course) {
+    setSelectedCourse(course);
+    setMaterials([]);
+    setMaterialsLoading(true);
+    setMessage("");
 
     const { data, error } = await supabase
       .from("materials")
       .select("*")
-      .eq("curriculum", "Old Curriculum")
+      .eq("course_id", course.id)
       .eq("status", "approved")
       .order("created_at", { ascending: false });
 
@@ -77,7 +112,18 @@ export default function OldCurriculum() {
       setMaterials(data || []);
     }
 
-    setLoading(false);
+    setMaterialsLoading(false);
+  }
+
+  function goBack() {
+    if (selectedCourse) {
+      setSelectedCourse(null);
+      setMaterials([]);
+    } else {
+      setSelectedYear(null);
+    }
+
+    setMessage("");
   }
 
   async function handleLogout() {
@@ -113,6 +159,10 @@ export default function OldCurriculum() {
     link.click();
   }
 
+  const yearCourses = courses.filter(
+    (course) => course.academic_year === selectedYear
+  );
+
   return (
     <main className="min-h-screen bg-slate-50">
       <nav className="bg-green-950 text-white px-6 py-5">
@@ -139,25 +189,25 @@ export default function OldCurriculum() {
         <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-5">
           <div>
             <h1 className="text-3xl font-bold text-green-950">
-              Old Curriculum Materials
+              Old Curriculum
             </h1>
 
             <p className="text-slate-600 mt-2">
-              Access and download academic resources for the Old Curriculum.
+              Browse academic materials by academic year and course.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <a
               href="/materials/upload"
-              className="inline-flex items-center justify-center bg-green-600 text-white px-7 py-4 rounded-xl font-extrabold text-base shadow-lg hover:bg-green-700 transition duration-200"
+              className="bg-green-600 text-white px-5 py-3 rounded-xl font-bold hover:bg-green-700"
             >
               + UPLOAD MATERIAL
             </a>
 
             <a
               href="/materials/my-uploads"
-              className="inline-flex items-center justify-center bg-green-950 text-white px-7 py-4 rounded-xl font-extrabold text-base shadow-lg hover:bg-green-800 transition duration-200"
+              className="bg-green-950 text-white px-5 py-3 rounded-xl font-bold hover:bg-green-800"
             >
               MY UPLOADS
             </a>
@@ -169,43 +219,146 @@ export default function OldCurriculum() {
         )}
 
         {loading ? (
-          <p className="mt-8">Checking access and loading materials...</p>
-        ) : materials.length === 0 ? (
-          <div className="mt-8 bg-white p-8 rounded-xl shadow-sm">
-            <p className="text-slate-600">
-              No approved materials have been uploaded yet.
-            </p>
-          </div>
+          <p className="mt-8">Loading course folders...</p>
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
-            {materials.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white p-6 rounded-xl shadow-sm border border-slate-200"
-              >
-                <span className="text-sm font-semibold text-green-700">
-                  {item.course_code}
-                </span>
-
-                <h2 className="text-xl font-bold mt-2 text-slate-900">
-                  {item.title}
+          <>
+            {selectedYear === null && (
+              <div className="mt-10">
+                <h2 className="text-xl font-bold text-green-950 mb-5">
+                  Select Academic Year
                 </h2>
 
-                <p className="text-slate-600 mt-3">
-                  {item.description}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {[1, 2, 3, 4, 5].map((year) => (
+                    <button
+                      key={year}
+                      onClick={() => setSelectedYear(year)}
+                      className="bg-white border border-slate-200 rounded-xl p-8 text-left shadow-sm hover:shadow-md hover:border-green-700 transition"
+                    >
+                      <div className="text-green-700 text-3xl mb-3">
+                        📁
+                      </div>
+
+                      <h3 className="text-xl font-bold text-green-950">
+                        Year {year}
+                      </h3>
+
+                      <p className="text-slate-500 mt-2">
+                        {courses.filter(
+                          (course) => course.academic_year === year
+                        ).length}{" "}
+                        course folders
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {selectedYear !== null && !selectedCourse && (
+              <div className="mt-10">
+                <button
+                  onClick={goBack}
+                  className="text-green-800 font-semibold mb-6 hover:underline"
+                >
+                  ← Back to Academic Years
+                </button>
+
+                <h2 className="text-2xl font-bold text-green-950 mb-5">
+                  Year {selectedYear} Course Folders
+                </h2>
+
+                {yearCourses.length === 0 ? (
+                  <div className="bg-white p-8 rounded-xl shadow-sm">
+                    <p className="text-slate-600">
+                      No course folders have been created for this year yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {yearCourses.map((course) => (
+                      <button
+                        key={course.id}
+                        onClick={() => openCourse(course)}
+                        className="bg-white border border-slate-200 rounded-xl p-6 text-left shadow-sm hover:shadow-md hover:border-green-700 transition"
+                      >
+                        <div className="text-green-700 text-3xl mb-3">
+                          📂
+                        </div>
+
+                        <span className="text-sm font-bold text-green-700">
+                          {course.course_code}
+                        </span>
+
+                        <h3 className="text-lg font-bold text-green-950 mt-2">
+                          {course.course_name}
+                        </h3>
+
+                        <p className="text-slate-500 text-sm mt-2">
+                          Open course folder →
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {selectedCourse && (
+              <div className="mt-10">
+                <button
+                  onClick={goBack}
+                  className="text-green-800 font-semibold mb-6 hover:underline"
+                >
+                  ← Back to Year {selectedYear}
+                </button>
+
+                <h2 className="text-2xl font-bold text-green-950">
+                  {selectedCourse.course_code} - {selectedCourse.course_name}
+                </h2>
+
+                <p className="text-slate-600 mt-2">
+                  Approved academic materials for this course.
                 </p>
 
-                <button
-                  onClick={() =>
-                    downloadMaterial(item.file_path, item.title)
-                  }
-                  className="mt-5 bg-green-950 text-white px-5 py-3 rounded-lg font-bold hover:bg-green-800 transition"
-                >
-                  DOWNLOAD MATERIAL
-                </button>
+                {materialsLoading ? (
+                  <p className="mt-8">Loading materials...</p>
+                ) : materials.length === 0 ? (
+                  <div className="mt-8 bg-white p-8 rounded-xl shadow-sm">
+                    <p className="text-slate-600">
+                      No approved materials are available in this course folder yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
+                    {materials.map((item) => (
+                      <div
+                        key={item.id}
+                        className="bg-white p-6 rounded-xl shadow-sm border border-slate-200"
+                      >
+                        <h3 className="text-xl font-bold text-slate-900">
+                          {item.title}
+                        </h3>
+
+                        <p className="text-slate-600 mt-3">
+                          {item.description}
+                        </p>
+
+                        <button
+                          onClick={() =>
+                            downloadMaterial(item.file_path, item.title)
+                          }
+                          className="mt-5 bg-green-950 text-white px-5 py-3 rounded-lg font-bold hover:bg-green-800 transition"
+                        >
+                          DOWNLOAD MATERIAL
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
+            )}
+          </>
         )}
       </section>
     </main>

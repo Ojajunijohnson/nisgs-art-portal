@@ -69,7 +69,6 @@ export default function AdminDashboard() {
 
   return (
     <main className="min-h-screen bg-gray-100">
-
       <header className="bg-green-950 text-white px-8 py-6 flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold">NISGS ART</h1>
@@ -88,7 +87,6 @@ export default function AdminDashboard() {
       </header>
 
       <section className="max-w-7xl mx-auto p-8">
-
         <h2 className="text-2xl font-bold text-gray-900">
           Welcome, {adminName}
         </h2>
@@ -132,6 +130,22 @@ export default function AdminDashboard() {
               className="mt-5 bg-green-900 text-white px-4 py-2 rounded-lg"
             >
               Manage Materials
+            </button>
+          </div>
+
+          {/* Course Management */}
+          <div className="bg-white p-6 rounded-xl shadow border-t-4 border-green-800">
+            <h3 className="text-lg font-bold text-green-950">
+              Course Management
+            </h3>
+            <p className="text-gray-600 mt-2">
+              Create and organize course folders for Old and New Curriculum across Years 1–5.
+            </p>
+            <button
+              onClick={() => router.push("/admin/courses")}
+              className="mt-5 bg-green-900 text-white px-4 py-2 rounded-lg"
+            >
+              Manage Courses
             </button>
           </div>
 
