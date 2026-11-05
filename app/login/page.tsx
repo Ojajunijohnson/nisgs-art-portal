@@ -35,7 +35,9 @@ export default function LoginPage() {
       return;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
     if (!user) {
       setIsError(true);
@@ -51,22 +53,31 @@ export default function LoginPage() {
 
     if (profileError || !profile) {
       setIsError(true);
-      setMessage("Your student profile could not be found. Please contact the administrator.");
+      setMessage(
+        "Your student profile could not be found. Please contact the administrator."
+      );
       await supabase.auth.signOut();
       return;
     }
 
-    if (profile.verification_status !== "verified" && profile.role !== "admin") {
+    if (
+      profile.verification_status !== "verified" &&
+      profile.role !== "admin"
+    ) {
       await supabase.auth.signOut();
       setIsError(true);
-      setMessage("Your registration is awaiting administrator verification. Please try again after approval.");
+      setMessage(
+        "Your registration is awaiting administrator verification. Please try again after approval."
+      );
       return;
     }
 
+    // Redirect administrators to the admin dashboard.
+    // Redirect students to the public homepage.
     if (profile.role === "admin") {
       router.push("/admin");
     } else {
-      router.push("/materials/old");
+      router.push("/");
     }
   };
 
@@ -96,31 +107,34 @@ export default function LoginPage() {
       return;
     }
 
-    setMessage("If an account exists for this email, a password reset link will be sent. Please check your inbox.");
+    setMessage(
+      "If an account exists for this email, a password reset link will be sent. Please check your inbox."
+    );
   };
 
   return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
-
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-green-900">
             NISGS ART
           </h1>
+
           <p className="text-gray-700 font-medium mt-2">
             Student Login
           </p>
+
           <p className="text-gray-600 text-sm mt-1">
             UNILAG Surveying and Geo-informatics
           </p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-5">
-
           <div>
             <label className="block text-sm font-semibold text-gray-900 mb-2">
               Email Address
             </label>
+
             <input
               type="email"
               value={email}
@@ -135,6 +149,7 @@ export default function LoginPage() {
             <label className="block text-sm font-semibold text-gray-900 mb-2">
               Password
             </label>
+
             <input
               type="password"
               value={password}
@@ -163,24 +178,27 @@ export default function LoginPage() {
           >
             {loading ? "Signing In..." : "Sign In"}
           </button>
-
         </form>
 
         {message && (
-          <p className={`mt-5 text-center text-sm font-medium ${
-            isError ? "text-red-700" : "text-green-800"
-          }`}>
+          <p
+            className={`mt-5 text-center text-sm font-medium ${
+              isError ? "text-red-700" : "text-green-800"
+            }`}
+          >
             {message}
           </p>
         )}
 
         <p className="text-center text-sm text-gray-700 mt-6">
           Don't have an account?{" "}
-          <Link href="/signup" className="text-green-800 font-bold hover:underline">
+          <Link
+            href="/signup"
+            className="text-green-800 font-bold hover:underline"
+          >
             Register here
           </Link>
         </p>
-
       </div>
     </main>
   );
