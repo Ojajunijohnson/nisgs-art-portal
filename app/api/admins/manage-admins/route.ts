@@ -2,144 +2,168 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-// GET: Fetch all registered users
+export const dynamic = "force-dynamic";
+
+function getClients() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !anonKey || !serviceKey) {
+    throw new Error("Supabase environment variables are missing.");
+  }
+
+  const authClient = createClient(supabaseUrl, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+
+  const adminClient = createClient(supabaseUrl, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+
+  return { authClient, adminClient };
+}
+
+async function verifyAdmin(request: Request) {
+  const authHeader = request.headers.get("authorization");
+
+  if (!authHeader?.startsWith("Bearer ")) {
+    return {
+      error: "You must be logged in.",
+      status: 401,
+    };
+  }
+
+  const token = authHeader.slice(7);
+  const { authClient, adminClient } = getClients();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await authClient.auth.getUser(token);
+
+  if (authError || !user) {
+    return {
+      error: "Your login session is invalid. Please log in again.",
+      status: 401,
+    };
+  }
+
+  const { data: profile, error: profileError } = await adminClient
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError || profile?.role !== "admin") {
+    return {
+      error: "Admin access required.",
+      status: 403,
+    };
+  }
+
+  return { user, adminClient };
+}
+
+// GET: Fetch registered users
 export async function GET(request: Request) {
   try {
-    const authHeader = request.headers.get("authorization");
+    const result = await verifyAdmin(request);
 
-    if (!authHeader?.startsWith("Bearer ")) {
+    if ("error" in result) {
       return NextResponse.json(
-        { error: "You must be logged in." },
-        { status: 401 }
+        { error: result.error },
+        { status: result.status }
       );
     }
 
-    const token = authHeader.replace("Bearer ", "");
-
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-    const authClient = createClient(supabaseUrl, anonKey);
-
-    const {
-      data: { user },
-      error: authError,
-    } = await authClient.auth.getUser(token);
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: "Invalid login session." },
-        { status: 401 }
-      );
-    }
-
-    const adminClient = createClient(supabaseUrl, serviceKey);
-
-    const { data: currentAdmin } = await adminClient
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (currentAdmin?.role !== "admin") {
-      return NextResponse.json(
-        { error: "Admin access required." },
-        { status: 403 }
-      );
-    }
-
-    const { data, error } = await adminClient
+    const { data, error } = await result.adminClient
       .from("profiles")
       .select(
         "id, full_name, matric_number, academic_level, role, verification_status"
       )
-      .order("full_name");
+      .order("full_name", { ascending: true });
 
     if (error) {
+      console.error("Manage Admins GET error:", error);
+
       return NextResponse.json(
-        { error: error.message },
+        { error: "Unable to retrieve users: " + error.message },
         { status: 500 }
       );
     }
 
-    return NextResponse.json({ users: data });
-  } catch {
+    return NextResponse.json({ users: data ?? [] });
+  } catch (error) {
+    console.error("Manage Admins GET failure:", error);
+
     return NextResponse.json(
-      { error: "Something went wrong." },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Something went wrong.",
+      },
       { status: 500 }
     );
   }
 }
 
-// POST: Promote or demote an admin
+// POST: Promote or demote an administrator
 export async function POST(request: Request) {
   try {
-    const authHeader = request.headers.get("authorization");
+    const result = await verifyAdmin(request);
 
-    if (!authHeader?.startsWith("Bearer ")) {
+    if ("error" in result) {
       return NextResponse.json(
-        { error: "You must be logged in." },
-        { status: 401 }
+        { error: result.error },
+        { status: result.status }
       );
     }
 
-    const token = authHeader.replace("Bearer ", "");
+    let body: { userId?: string; action?: string };
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-
-    const authClient = createClient(supabaseUrl, anonKey);
-
-    const {
-      data: { user },
-      error: authError,
-    } = await authClient.auth.getUser(token);
-
-    if (authError || !user) {
+    try {
+      body = await request.json();
+    } catch {
       return NextResponse.json(
-        { error: "Invalid login session." },
-        { status: 401 }
-      );
-    }
-
-    const adminClient = createClient(supabaseUrl, serviceKey);
-
-    const { data: currentAdmin } = await adminClient
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (currentAdmin?.role !== "admin") {
-      return NextResponse.json(
-        { error: "Only admins can manage admin accounts." },
-        { status: 403 }
-      );
-    }
-
-    const { userId, action } = await request.json();
-
-    if (!userId || !["promote", "demote"].includes(action)) {
-      return NextResponse.json(
-        { error: "Invalid request." },
+        { error: "Invalid request body." },
         { status: 400 }
       );
     }
 
-    if (userId === user.id) {
+    const { userId, action } = body;
+
+    if (
+      typeof userId !== "string" ||
+      !userId.trim() ||
+      !["promote", "demote"].includes(action ?? "")
+    ) {
+      return NextResponse.json(
+        { error: "Invalid user ID or action." },
+        { status: 400 }
+      );
+    }
+
+    if (userId === result.user.id) {
       return NextResponse.json(
         { error: "You cannot change your own admin role." },
         { status: 400 }
       );
     }
 
-    const { data: targetUser, error: targetError } = await adminClient
-      .from("profiles")
-      .select("id, role")
-      .eq("id", userId)
-      .single();
+    const { data: targetUser, error: targetError } =
+      await result.adminClient
+        .from("profiles")
+        .select("id, role")
+        .eq("id", userId)
+        .maybeSingle();
 
     if (targetError || !targetUser) {
       return NextResponse.json(
@@ -148,15 +172,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: updateError } = await adminClient
+    const newRole = action === "promote" ? "admin" : "student";
+
+    const { error: updateError } = await result.adminClient
       .from("profiles")
-      .update({
-        role: action === "promote" ? "admin" : "student",
-        verification_status: "verified",
-      })
+      .update({ role: newRole })
       .eq("id", userId);
 
     if (updateError) {
+      console.error("Manage Admins update error:", updateError);
+
       return NextResponse.json(
         { error: updateError.message },
         { status: 500 }
@@ -167,12 +192,19 @@ export async function POST(request: Request) {
       success: true,
       message:
         action === "promote"
-          ? "User is now an admin."
-          : "Admin privileges removed.",
+          ? "User has been made an administrator."
+          : "Administrator privileges have been removed.",
     });
-  } catch {
+  } catch (error) {
+    console.error("Manage Admins POST failure:", error);
+
     return NextResponse.json(
-      { error: "Something went wrong." },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Something went wrong.",
+      },
       { status: 500 }
     );
   }

@@ -1,17 +1,17 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
 type UserProfile = {
   id: string;
-  full_name: string;
-  matric_number: string;
-  academic_level: string;
+  full_name: string | null;
+  matric_number: string | null;
+  academic_level: string | null;
   role: string;
-  verification_status: string;
+  verification_status: string | null;
 };
 
 export default function ManageAdmins() {
@@ -22,42 +22,33 @@ export default function ManageAdmins() {
   const [processing, setProcessing] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const [currentUserId, setCurrentUserId] = useState("");
 
-  async function getToken() {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-
-    if (!session) {
-      throw new Error("Please log in again.");
-    }
-
-    return session.access_token;
-  }
-
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     try {
       setLoading(true);
       setMessage("");
+      setIsError(false);
 
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
 
-      if (!user) {
+      if (sessionError || !session) {
         router.replace("/login");
         return;
       }
 
-      setCurrentUserId(user.id);
-
-      const token = await getToken();
+      setCurrentUserId(session.user.id);
 
       const response = await fetch("/api/admin/manage-admins", {
+        method: "GET",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
+        cache: "no-store",
       });
 
       const result = await response.json();
@@ -68,19 +59,20 @@ export default function ManageAdmins() {
 
       setUsers(result.users || []);
     } catch (error) {
+      setIsError(true);
       setMessage(
         error instanceof Error
           ? error.message
-          : "Something went wrong."
+          : "Something went wrong while loading users."
       );
     } finally {
       setLoading(false);
     }
-  }
+  }, [router]);
 
   useEffect(() => {
     loadUsers();
-  }, []);
+  }, [loadUsers]);
 
   async function changeRole(
     userId: string,
@@ -88,8 +80,8 @@ export default function ManageAdmins() {
   ) {
     const confirmed = window.confirm(
       action === "promote"
-        ? "Are you sure you want to make this student an admin?"
-        : "Are you sure you want to remove this person's admin privileges?"
+        ? "Are you sure you want to make this student an administrator?"
+        : "Are you sure you want to remove this person's administrator privileges?"
     );
 
     if (!confirmed) return;
@@ -97,14 +89,22 @@ export default function ManageAdmins() {
     try {
       setProcessing(userId);
       setMessage("");
+      setIsError(false);
 
-      const token = await getToken();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        router.replace("/login");
+        return;
+      }
 
       const response = await fetch("/api/admin/manage-admins", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ userId, action }),
       });
@@ -118,6 +118,7 @@ export default function ManageAdmins() {
       setMessage(result.message);
       await loadUsers();
     } catch (error) {
+      setIsError(true);
       setMessage(
         error instanceof Error
           ? error.message
@@ -129,127 +130,202 @@ export default function ManageAdmins() {
   }
 
   const filteredUsers = users.filter((user) =>
-    `${user.full_name} ${user.matric_number}`
+    `${user.full_name || ""} ${user.matric_number || ""}`
       .toLowerCase()
       .includes(search.toLowerCase())
   );
 
-  return (
-    <main className="min-h-screen bg-slate-50 p-6">
-      <div className="max-w-6xl mx-auto">
+  const adminCount = users.filter(
+    (user) => user.role === "admin"
+  ).length;
 
-        <div className="flex flex-wrap justify-between items-center gap-4 mb-8">
+  const studentCount = users.filter(
+    (user) => user.role === "student"
+  ).length;
+
+  return (
+    <main className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6">
+      <div className="max-w-7xl mx-auto">
+
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-green-950">
-              Manage Admins
+            <h1 className="text-3xl font-extrabold text-slate-950">
+              Manage Administrators
             </h1>
-            <p className="text-slate-600 mt-2">
-              Assign or remove administrator privileges.
+
+            <p className="text-slate-700 mt-2">
+              View registered users and manage administrator access.
             </p>
           </div>
 
           <button
             onClick={() => router.push("/admin")}
-            className="bg-green-950 text-white px-5 py-3 rounded-lg"
+            className="bg-green-950 hover:bg-green-900 text-white font-semibold px-5 py-3 rounded-lg transition"
           >
             Back to Dashboard
           </button>
         </div>
 
+        {/* Message */}
         {message && (
-          <div className="bg-blue-50 text-blue-800 p-4 rounded-lg mb-5">
+          <div
+            className={`p-4 rounded-lg mb-6 font-medium ${
+              isError
+                ? "bg-red-100 text-red-900 border border-red-300"
+                : "bg-green-100 text-green-900 border border-green-300"
+            }`}
+          >
             {message}
           </div>
         )}
 
-        <div className="grid md:grid-cols-3 gap-4 mb-6">
+        {/* Statistics */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8">
 
-          <div className="bg-white p-5 rounded-xl shadow-sm">
-            <p className="text-slate-500">Total Users</p>
-            <h2 className="text-3xl font-bold text-green-950">
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+            <p className="text-slate-700 font-semibold">
+              Total Registered Users
+            </p>
+            <h2 className="text-3xl font-extrabold text-slate-950 mt-2">
               {users.length}
             </h2>
           </div>
 
-          <div className="bg-white p-5 rounded-xl shadow-sm">
-            <p className="text-slate-500">Administrators</p>
-            <h2 className="text-3xl font-bold text-green-950">
-              {users.filter((user) => user.role === "admin").length}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+            <p className="text-slate-700 font-semibold">
+              Administrators
+            </p>
+            <h2 className="text-3xl font-extrabold text-green-900 mt-2">
+              {adminCount}
             </h2>
           </div>
 
-          <div className="bg-white p-5 rounded-xl shadow-sm">
-            <p className="text-slate-500">Students</p>
-            <h2 className="text-3xl font-bold text-green-950">
-              {users.filter((user) => user.role === "student").length}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+            <p className="text-slate-700 font-semibold">
+              Students
+            </p>
+            <h2 className="text-3xl font-extrabold text-slate-950 mt-2">
+              {studentCount}
             </h2>
           </div>
 
         </div>
 
-        <div className="bg-white p-6 rounded-xl shadow-sm">
+        {/* User List */}
+        <section className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 sm:p-7">
 
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+
+            <div>
+              <h2 className="text-xl font-bold text-slate-950">
+                Registered Users
+              </h2>
+
+              <p className="text-slate-700 text-sm mt-1">
+                Promote students to administrators or remove admin access.
+              </p>
+            </div>
+
+            <button
+              onClick={loadUsers}
+              disabled={loading}
+              className="bg-slate-200 hover:bg-slate-300 text-slate-950 font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
+            >
+              {loading ? "Refreshing..." : "Refresh List"}
+            </button>
+
+          </div>
+
+          {/* Search */}
           <input
             type="text"
             placeholder="Search by name or matric number..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-slate-300 rounded-lg px-4 py-3 mb-6"
+            className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 mb-6 text-slate-950 bg-white placeholder:text-slate-500 focus:outline-none focus:border-green-700"
           />
 
           {loading ? (
-            <p className="text-slate-500">Loading users...</p>
+            <div className="py-12 text-center">
+              <p className="text-slate-700 font-medium">
+                Loading registered users...
+              </p>
+            </div>
           ) : filteredUsers.length === 0 ? (
-            <p className="text-slate-500">No users found.</p>
+            <div className="py-12 text-center">
+              <p className="text-slate-800 font-semibold">
+                {users.length === 0
+                  ? "No registered users were returned."
+                  : "No users match your search."}
+              </p>
+              <p className="text-slate-600 text-sm mt-2">
+                Try refreshing the list or changing your search.
+              </p>
+            </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full min-w-[850px] text-left border-collapse">
+
                 <thead>
-                  <tr className="border-b text-slate-500 text-sm">
-                    <th className="p-3">Name</th>
-                    <th className="p-3">Matric Number</th>
-                    <th className="p-3">Level</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Action</th>
+                  <tr className="bg-slate-100 border-b-2 border-slate-300">
+                    <th className="p-4 text-slate-900 font-bold">Name</th>
+                    <th className="p-4 text-slate-900 font-bold">Matric Number</th>
+                    <th className="p-4 text-slate-900 font-bold">Level</th>
+                    <th className="p-4 text-slate-900 font-bold">Role</th>
+                    <th className="p-4 text-slate-900 font-bold">Status</th>
+                    <th className="p-4 text-slate-900 font-bold">Action</th>
                   </tr>
                 </thead>
 
                 <tbody>
                   {filteredUsers.map((user) => (
-                    <tr key={user.id} className="border-b">
+                    <tr
+                      key={user.id}
+                      className="border-b border-slate-200 hover:bg-slate-50"
+                    >
 
-                      <td className="p-3 font-medium">
-                        {user.full_name}
+                      <td className="p-4 text-slate-950 font-semibold">
+                        {user.full_name || "Name unavailable"}
                       </td>
 
-                      <td className="p-3">
-                        {user.matric_number}
+                      <td className="p-4 text-slate-800">
+                        {user.matric_number || "Not provided"}
                       </td>
 
-                      <td className="p-3">
-                        {user.academic_level}
+                      <td className="p-4 text-slate-800">
+                        {user.academic_level || "Not provided"}
                       </td>
 
-                      <td className="p-3">
+                      <td className="p-4">
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                          className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
                             user.role === "admin"
-                              ? "bg-green-100 text-green-800"
-                              : "bg-slate-100 text-slate-700"
+                              ? "bg-green-100 text-green-900"
+                              : "bg-slate-200 text-slate-900"
                           }`}
                         >
                           {user.role}
                         </span>
                       </td>
 
-                      <td className="p-3">
-                        {user.verification_status}
+                      <td className="p-4">
+                        <span
+                          className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${
+                            user.verification_status === "verified"
+                              ? "bg-green-100 text-green-900"
+                              : user.verification_status === "rejected"
+                              ? "bg-red-100 text-red-900"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          {user.verification_status || "Unknown"}
+                        </span>
                       </td>
 
-                      <td className="p-3">
+                      <td className="p-4">
                         {user.id === currentUserId ? (
-                          <span className="text-slate-400 text-sm">
+                          <span className="text-slate-600 text-sm font-semibold">
                             Your account
                           </span>
                         ) : user.role === "admin" ? (
@@ -258,7 +334,7 @@ export default function ManageAdmins() {
                               changeRole(user.id, "demote")
                             }
                             disabled={processing === user.id}
-                            className="bg-red-600 text-white px-3 py-2 rounded-lg text-sm disabled:opacity-50"
+                            className="bg-red-700 hover:bg-red-800 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
                           >
                             {processing === user.id
                               ? "Processing..."
@@ -270,7 +346,7 @@ export default function ManageAdmins() {
                               changeRole(user.id, "promote")
                             }
                             disabled={processing === user.id}
-                            className="bg-green-800 text-white px-3 py-2 rounded-lg text-sm disabled:opacity-50"
+                            className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
                           >
                             {processing === user.id
                               ? "Processing..."
@@ -282,11 +358,13 @@ export default function ManageAdmins() {
                     </tr>
                   ))}
                 </tbody>
+
               </table>
             </div>
           )}
 
-        </div>
+        </section>
+
       </div>
     </main>
   );
