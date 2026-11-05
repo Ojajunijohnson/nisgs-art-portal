@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -17,8 +16,10 @@ export default function ExecutivesPage() {
   const [executives, setExecutives] = useState<Executive[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [currentYear, setCurrentYear] = useState("2026");
 
   useEffect(() => {
+    setCurrentYear(String(new Date().getFullYear()));
     loadExecutives();
   }, []);
 
@@ -152,7 +153,7 @@ export default function ExecutivesPage() {
 
       <footer className="bg-green-950 text-white text-center px-6 py-6">
         <p className="text-sm">
-          © {new Date().getFullYear()} NISGS ART. All rights reserved.
+          © {currentYear} NISGS ART. All rights reserved.
         </p>
       </footer>
     </main>
