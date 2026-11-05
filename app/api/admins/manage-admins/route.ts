@@ -2,8 +2,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-export const dynamic = "force-dynamic";
-
 function getClients() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -34,10 +32,7 @@ async function verifyAdmin(request: Request) {
   const authHeader = request.headers.get("authorization");
 
   if (!authHeader?.startsWith("Bearer ")) {
-    return {
-      error: "You must be logged in.",
-      status: 401,
-    };
+    return { error: "You must be logged in.", status: 401 };
   }
 
   const token = authHeader.slice(7);
@@ -62,10 +57,7 @@ async function verifyAdmin(request: Request) {
     .maybeSingle();
 
   if (profileError || profile?.role !== "admin") {
-    return {
-      error: "Admin access required.",
-      status: 403,
-    };
+    return { error: "Admin access required.", status: 403 };
   }
 
   return { user, adminClient };
