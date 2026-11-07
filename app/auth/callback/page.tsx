@@ -4,33 +4,80 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import type { EmailOtpType } from "@supabase/supabase-js";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
-  const [message, setMessage] = useState("Confirming your email address...");
+  const [message, setMessage] = useState(
+    "Verifying your authentication link..."
+  );
 
   useEffect(() => {
-    const confirmEmail = async () => {
-      const code = new URLSearchParams(window.location.search).get("code");
+    let active = true;
 
-      if (!code) {
-        setMessage("Confirmation link is invalid or has expired.");
-        return;
+    async function handleCallback() {
+      const url = new URL(window.location.href);
+      const code = url.searchParams.get("code");
+      const tokenHash = url.searchParams.get("token_hash");
+      const type = url.searchParams.get("type");
+
+      let error = null;
+
+      if (code) {
+        const result = await supabase.auth.exchangeCodeForSession(code);
+        error = result.error;
+      } else if (tokenHash && type) {
+        const result = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: type as EmailOtpType,
+        });
+        error = result.error;
+      } else {
+        const hashParams = new URLSearchParams(
+          url.hash.substring(1)
+        );
+
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+
+        if (accessToken && refreshToken) {
+          const result = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          error = result.error;
+        } else {
+          if (active) {
+            setMessage(
+              "This link is invalid or expired. Please request a new link."
+            );
+          }
+          return;
+        }
       }
-
-      const { error } = await supabase.auth.exchangeCodeForSession(code);
 
       if (error) {
-        setMessage("Email confirmation failed: " + error.message);
+        if (active) {
+          setMessage("Authentication failed: " + error.message);
+        }
         return;
       }
 
-      setMessage("Email confirmed! Welcome to NISGS ART.");
+      if (!active) return;
 
-      router.replace("/");
+      if (type === "recovery") {
+        router.replace("/reset-password");
+      } else {
+        setMessage("Email confirmed successfully!");
+        router.replace("/");
+      }
+    }
+
+    handleCallback();
+
+    return () => {
+      active = false;
     };
-
-    confirmEmail();
   }, [router]);
 
   return (
