@@ -34,7 +34,8 @@ export default function ManageExecutives() {
       .order("id", { ascending: true });
 
     if (error) {
-      setMessage(error.message);
+      console.error("Loading executives error:", error);
+      setMessage("Unable to load executives: " + error.message);
       return;
     }
 
@@ -46,6 +47,10 @@ export default function ManageExecutives() {
           await supabase.storage
             .from("executive-images")
             .createSignedUrl(item.image_url, 3600);
+
+        if (imageError) {
+          console.error("Executive image error:", imageError);
+        }
 
         return {
           ...item,
@@ -92,18 +97,25 @@ export default function ManageExecutives() {
       const { data: userData, error: userError } =
         await supabase.auth.getUser();
 
-      if (userError || !userData.user) {
+      if (userError) {
+        throw new Error("Authentication error: " + userError.message);
+      }
+
+      if (!userData.user) {
         throw new Error("Please log in again.");
       }
 
       if (image) {
-        const filePath = `${userData.user.id}/${Date.now()}-${image.name}`;
+        const filePath =
+          `${userData.user.id}/${Date.now()}-${image.name}`;
 
         const { error: uploadError } = await supabase.storage
           .from("executive-images")
           .upload(filePath, image);
 
-        if (uploadError) throw uploadError;
+        if (uploadError) {
+          throw new Error("Image upload failed: " + uploadError.message);
+        }
 
         uploadedPath = filePath;
       }
@@ -117,7 +129,9 @@ export default function ManageExecutives() {
           image_url: uploadedPath || null,
         });
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        throw new Error("Database insert failed: " + insertError.message);
+      }
 
       setFullName("");
       setPosition("");
@@ -128,18 +142,28 @@ export default function ManageExecutives() {
       setMessage("Executive added successfully!");
 
       await loadExecutives();
-    } catch (error) {
-      if (uploadedPath) {
-        await supabase.storage
-          .from("executive-images")
-          .remove([uploadedPath]);
+    } catch (error: unknown) {
+      console.error("Executive operation error:", error);
+
+      let errorMessage = "An unexpected error occurred.";
+
+      if (error instanceof Error) {
+        errorMessage = error.message;
+      } else if (typeof error === "object" && error !== null) {
+        errorMessage = JSON.stringify(error);
       }
 
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to add executive."
-      );
+      if (uploadedPath) {
+        const { error: cleanupError } = await supabase.storage
+          .from("executive-images")
+          .remove([uploadedPath]);
+
+        if (cleanupError) {
+          console.error("Image cleanup error:", cleanupError);
+        }
+      }
+
+      setMessage(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -160,7 +184,7 @@ export default function ManageExecutives() {
         .remove([item.image_url]);
 
       if (imageError) {
-        setMessage("Unable to delete the executive picture.");
+        setMessage("Unable to delete picture: " + imageError.message);
         return;
       }
     }
@@ -171,7 +195,7 @@ export default function ManageExecutives() {
       .eq("id", item.id);
 
     if (error) {
-      setMessage(error.message);
+      setMessage("Unable to delete executive: " + error.message);
       return;
     }
 
@@ -204,15 +228,10 @@ export default function ManageExecutives() {
           onSubmit={addExecutive}
           className="bg-white p-7 rounded-2xl shadow-sm mt-8 space-y-5"
         >
-          <h2 className="text-xl font-bold">
-            Add New Executive
-          </h2>
+          <h2 className="text-xl font-bold">Add New Executive</h2>
 
           <div>
-            <label className="block font-semibold mb-2">
-              Full Name
-            </label>
-
+            <label className="block font-semibold mb-2">Full Name</label>
             <input
               type="text"
               value={fullName}
@@ -224,10 +243,7 @@ export default function ManageExecutives() {
           </div>
 
           <div>
-            <label className="block font-semibold mb-2">
-              Position
-            </label>
-
+            <label className="block font-semibold mb-2">Position</label>
             <input
               type="text"
               value={position}
@@ -242,7 +258,6 @@ export default function ManageExecutives() {
             <label className="block font-semibold mb-2">
               Academic Level
             </label>
-
             <select
               value={academicLevel}
               onChange={(e) => setAcademicLevel(e.target.value)}
@@ -260,7 +275,6 @@ export default function ManageExecutives() {
             <label className="block font-semibold mb-2">
               Executive Picture
             </label>
-
             <input
               type="file"
               accept="image/*"
@@ -269,7 +283,6 @@ export default function ManageExecutives() {
               }
               className="w-full border border-slate-300 rounded-lg p-3"
             />
-
             <p className="text-sm text-slate-500 mt-2">
               Maximum image size: 20MB.
             </p>
@@ -278,7 +291,6 @@ export default function ManageExecutives() {
           {preview && (
             <div>
               <p className="font-semibold mb-2">Image Preview</p>
-
               <img
                 src={preview}
                 alt="Executive preview"
@@ -297,7 +309,7 @@ export default function ManageExecutives() {
         </form>
 
         {message && (
-          <p className="mt-5 font-semibold text-green-800">
+          <p className="mt-5 font-semibold text-red-700 break-words">
             {message}
           </p>
         )}
@@ -331,9 +343,7 @@ export default function ManageExecutives() {
                   )}
 
                   <div className="p-5">
-                    <h3 className="text-lg font-bold">
-                      {item.full_name}
-                    </h3>
+                    <h3 className="text-lg font-bold">{item.full_name}</h3>
 
                     <p className="text-green-700 font-semibold mt-1">
                       {item.position}
