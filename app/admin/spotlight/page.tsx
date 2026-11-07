@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 type Spotlight = {
   id: number;
   title: string;
-  description: string;
+  body: string;
   image_url: string | null;
   created_at: string;
 };
@@ -21,7 +21,6 @@ export default function ManageSpotlight() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  // Load published spotlights
   async function loadSpotlights() {
     const { data, error } = await supabase
       .from("spotlights")
@@ -40,7 +39,6 @@ export default function ManageSpotlight() {
     loadSpotlights();
   }, []);
 
-  // Select and validate image
   function handleImageChange(
     e: React.ChangeEvent<HTMLInputElement>
   ) {
@@ -69,7 +67,6 @@ export default function ManageSpotlight() {
     setMessage("");
   }
 
-  // Publish spotlight
   async function addSpotlight(
     e: React.FormEvent<HTMLFormElement>
   ) {
@@ -96,7 +93,6 @@ export default function ManageSpotlight() {
       uploadedFilePath =
         `${userData.user.id}/${Date.now()}-${file.name}`;
 
-      // Upload image
       const { error: uploadError } = await supabase.storage
         .from("spotlight-images")
         .upload(uploadedFilePath, file);
@@ -107,17 +103,15 @@ export default function ManageSpotlight() {
         );
       }
 
-      // Get public image URL
       const { data: imageData } = supabase.storage
         .from("spotlight-images")
         .getPublicUrl(uploadedFilePath);
 
-      // Save spotlight details
       const { error: insertError } = await supabase
         .from("spotlights")
         .insert({
-          title,
-          description,
+          title: title.trim(),
+          body: description.trim(),
           image_url: imageData.publicUrl,
         });
 
@@ -145,7 +139,6 @@ export default function ManageSpotlight() {
       await loadSpotlights();
 
     } catch (error) {
-      // Remove uploaded image if publishing failed
       if (uploadedFilePath) {
         await supabase.storage
           .from("spotlight-images")
@@ -163,7 +156,6 @@ export default function ManageSpotlight() {
     }
   }
 
-  // Delete spotlight
   async function deleteSpotlight(item: Spotlight) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this spotlight?"
@@ -220,7 +212,6 @@ export default function ManageSpotlight() {
   return (
     <main className="min-h-screen bg-gray-100">
 
-      {/* Header */}
       <header className="bg-green-950 text-white p-6">
         <h1 className="text-2xl font-bold">
           Spotlight Management
@@ -233,7 +224,6 @@ export default function ManageSpotlight() {
 
       <section className="max-w-5xl mx-auto p-6">
 
-        {/* Publish Form */}
         <form
           onSubmit={addSpotlight}
           className="bg-white p-6 rounded-xl shadow space-y-4"
@@ -260,7 +250,6 @@ export default function ManageSpotlight() {
             className="w-full border p-3 rounded-lg text-gray-900"
           />
 
-          {/* Image Upload */}
           <div>
             <label className="block font-semibold text-gray-800 mb-2">
               Upload Spotlight Picture
@@ -280,7 +269,6 @@ export default function ManageSpotlight() {
             </p>
           </div>
 
-          {/* Image Preview */}
           {preview && (
             <div>
               <p className="font-semibold text-gray-800 mb-2">
@@ -304,14 +292,12 @@ export default function ManageSpotlight() {
           </button>
         </form>
 
-        {/* Messages */}
         {message && (
           <p className="mt-4 text-green-800 font-medium">
             {message}
           </p>
         )}
 
-        {/* Published Spotlights */}
         <div className="bg-white p-6 rounded-xl shadow mt-8">
 
           <h2 className="text-xl font-bold text-gray-900 mb-4">
@@ -346,7 +332,7 @@ export default function ManageSpotlight() {
                     </h3>
 
                     <p className="text-gray-600 mt-2">
-                      {item.description}
+                      {item.body}
                     </p>
 
                     <p className="text-gray-400 text-sm mt-3">
