@@ -47,27 +47,18 @@ Commit and push to `main` so Vercel deploys. Then check these in a browser:
 ### Remove the browser address bar (Digital Asset Links)
 
 Until the site proves it owns the app, Android shows a small URL bar at the top
-of the app. The site already serves `/.well-known/assetlinks.json` and fills it
-in from two environment variables:
-
-1. Open the `assetlinks.json` from the PWABuilder zip and copy `package_name`
-   and the `sha256_cert_fingerprints` value.
-2. In **Vercel → Project → Settings → Environment Variables** (Production) add:
-   - `ANDROID_PACKAGE_NAME` = the package ID, e.g. `app.vercel.nisgs_art_portal.twa`
-   - `ANDROID_SHA256_FINGERPRINTS` = the fingerprint, e.g. `AB:CD:...:EF`
-3. **Redeploy** (the file is built at deploy time), then open
-   <https://nisgs-art-portal.vercel.app/.well-known/assetlinks.json> to check it.
+of the app. The site serves `/.well-known/assetlinks.json` with the package ID
+`app.vercel.nisgs_art_portal.twa` and the fingerprint of the upload key, which
+are written in `app/.well-known/assetlinks.json/route.ts`. Check it at
+<https://nisgs-art-portal.vercel.app/.well-known/assetlinks.json>.
 
 **Google Play also signs your app with its own key.** After you upload the AAB,
 go to Play Console → your app → **Test and release → App integrity → App
-signing** and copy the *App signing key certificate* SHA-256. Add it to the
-same variable with a comma between the two:
-
-```
-ANDROID_SHA256_FINGERPRINTS=AA:BB:...:11,CC:DD:...:22
-```
-
-Then redeploy again.
+signing** and copy the *App signing key certificate* SHA-256. Either add it to
+the `FINGERPRINTS` list in that file, or set it in **Vercel → Settings →
+Environment Variables** as `ANDROID_SHA256_FINGERPRINTS` and redeploy. Until
+then, the app installed from Google Play shows the address bar (the APK you
+share directly does not).
 
 ### Google Play listing
 
