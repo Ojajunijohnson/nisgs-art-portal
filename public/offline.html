@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14532d" />
+    <title>Offline | NISGS ART</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #f8fafc;
+        color: #052e16;
+        text-align: center;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      img { width: 112px; height: 112px; }
+      h1 { margin: 20px 0 8px; font-size: 22px; }
+      p { margin: 0 0 24px; color: #475569; max-width: 320px; }
+      button {
+        background: #14532d;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 12px 24px;
+        font-size: 16px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" alt="NISGS ART logo" />
+      <h1>You're offline</h1>
+      <p>Connect to the internet to use the NISGS ART Portal.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>
