@@ -274,7 +274,13 @@ export default function Home() {
           <p className="text-green-200 text-sm mt-2">
             Academic Research Team | UNILAG Chapter
           </p>
-          <p className="text-green-300 text-xs mt-6">
+          <a
+            href="/privacy"
+            className="inline-block text-green-200 text-sm mt-5 hover:text-white underline"
+          >
+            Privacy Policy
+          </a>
+          <p className="text-green-300 text-xs mt-4">
             © 2026 NISGS ART. All rights reserved.
           </p>
         </div>

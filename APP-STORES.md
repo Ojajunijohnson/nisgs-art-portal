@@ -77,7 +77,8 @@ Then redeploy again.
    screenshots), a 512×512 icon (use `public/icons/icon-512.png`) and a
    1024×500 feature graphic.
 4. You need a **privacy policy URL**. The app collects student accounts and
-   uploads, so Play requires one. A `/privacy` page on the site is enough.
+   uploads, so Play requires one. Use <https://nisgs-art-portal.vercel.app/privacy>.
+   For Play's *account deletion* question, give the same URL: section 6 explains how to request it.
 5. Complete *App content* (data safety, content rating, target audience).
 6. New personal developer accounts must run a **closed test with at least 12
    testers for 14 days** before Google allows a public release.
@@ -98,7 +99,7 @@ Then redeploy again.
 5. Download the zip and upload the `.msixbundle` (and `.classic.appxbundle` if
    included) in your Partner Center submission under **Packages**.
 6. Fill in the listing (description, at least one screenshot, age rating,
-   privacy policy URL) and submit. Review usually takes 1 to 3 business days.
+   privacy policy URL: <https://nisgs-art-portal.vercel.app/privacy>) and submit. Review usually takes 1 to 3 business days.
 
 To test on your own PC before submitting, PWABuilder's zip has a test package
 and instructions for sideloading it.

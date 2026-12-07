@@ -190,6 +190,14 @@ export default function SignupPage() {
             Sign in
           </Link>
         </p>
+
+        <p className="text-center text-xs text-gray-500 mt-4">
+          See our{" "}
+          <Link href="/privacy" className="text-green-800 font-semibold hover:underline">
+            Privacy Policy
+          </Link>{" "}
+          for how we use your information.
+        </p>
       </div>
     </main>
   );
