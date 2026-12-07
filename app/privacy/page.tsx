@@ -133,10 +133,10 @@ export default function PrivacyPolicyPage() {
 
         <Section title="5. How long we keep it">
           <p>
-            We keep your account information while your account is active. If you delete your
-            account, we delete your profile and sign-in details within 30 days. Materials you
-            uploaded that were approved may be kept for other students unless you ask us to
-            remove them too.
+            We keep your account information while your account is active. When you delete your
+            account, your profile, sign-in details and any uploads that were not approved are
+            deleted immediately. Approved materials stay available to other students but are no
+            longer linked to you, unless you ask us to remove them too.
           </p>
         </Section>
 
@@ -146,9 +146,16 @@ export default function PrivacyPolicyPage() {
             correct or delete your personal information, or to remove materials you uploaded.
           </p>
           <p>
-            <strong>To delete your account</strong>, email {mail} from the email address you
-            registered with, with the subject &quot;Delete my account&quot;. We will confirm and
-            complete the request within 30 days.
+            <strong>To delete your account</strong>, sign in and go to{" "}
+            <Link href="/account" className="text-green-800 font-semibold underline">
+              My Account
+            </Link>
+            , then choose <strong>Delete my account</strong>. The deletion happens straight away.
+          </p>
+          <p>
+            If you can&apos;t sign in, email {mail} from the email address you registered with,
+            with the subject &quot;Delete my account&quot;. We will confirm and complete the request
+            within 30 days.
           </p>
         </Section>
 

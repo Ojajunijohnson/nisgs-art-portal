@@ -103,13 +103,22 @@ export default function Home() {
                     </a>
                   </>
                 ) : (
-                  <button
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                    className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold disabled:opacity-50"
-                  >
-                    {loggingOut ? "Logging Out..." : "Logout"}
-                  </button>
+                  <>
+                    <a
+                      href="/account"
+                      className="border border-green-300 text-white px-4 md:px-5 py-2 rounded-lg font-semibold"
+                    >
+                      My Account
+                    </a>
+
+                    <button
+                      onClick={handleLogout}
+                      disabled={loggingOut}
+                      className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold disabled:opacity-50"
+                    >
+                      {loggingOut ? "Logging Out..." : "Logout"}
+                    </button>
+                  </>
                 )}
               </>
             )}

@@ -228,13 +228,22 @@ export default function MyUploads() {
             </p>
           </div>
 
-          <button
-            onClick={handleLogout}
-            disabled={loggingOut}
-            className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-bold disabled:opacity-50"
-          >
-            {loggingOut ? "Logging Out..." : "Logout"}
-          </button>
+          <div className="flex gap-3">
+            <a
+              href="/account"
+              className="border border-green-300 text-white px-5 py-3 rounded-lg font-bold"
+            >
+              My Account
+            </a>
+
+            <button
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-bold disabled:opacity-50"
+            >
+              {loggingOut ? "Logging Out..." : "Logout"}
+            </button>
+          </div>
         </div>
       </header>
 
