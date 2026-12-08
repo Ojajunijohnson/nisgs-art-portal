@@ -14,7 +14,24 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://nisgs-art-portal.vercel.app"),
   title: "NISGS ART Portal",
+  keywords: [
+    "NISGS ART",
+    "NISGS UNILAG",
+    "UNILAG Surveying and Geo-informatics",
+    "Academic Research Team",
+    "NISGS ART app",
+  ],
+  openGraph: {
+    title: "NISGS ART Portal",
+    description:
+      "Academic resource centre for Surveying and Geo-informatics students at the University of Lagos.",
+    url: "/",
+    siteName: "NISGS ART Portal",
+    images: ["/icons/icon-512.png"],
+    type: "website",
+  },
   description:
     "Academic Research Team portal for NISGS UNILAG Chapter: academic materials, executives and student spotlight.",
   applicationName: "NISGS ART",

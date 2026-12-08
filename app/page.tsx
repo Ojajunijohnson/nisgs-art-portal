@@ -161,6 +161,13 @@ export default function Home() {
             >
               Explore Materials
             </a>
+
+            <a
+              href="/download"
+              className="bg-green-500 hover:bg-green-400 text-white px-7 py-3 rounded-lg font-bold"
+            >
+              📱 Get the App
+            </a>
           </div>
         </div>
       </section>
@@ -283,12 +290,20 @@ export default function Home() {
           <p className="text-green-200 text-sm mt-2">
             Academic Research Team | UNILAG Chapter
           </p>
-          <a
-            href="/privacy"
-            className="inline-block text-green-200 text-sm mt-5 hover:text-white underline"
-          >
-            Privacy Policy
-          </a>
+          <div className="flex justify-center gap-6 mt-5">
+            <a
+              href="/download"
+              className="text-green-200 text-sm hover:text-white underline"
+            >
+              Download the App
+            </a>
+            <a
+              href="/privacy"
+              className="text-green-200 text-sm hover:text-white underline"
+            >
+              Privacy Policy
+            </a>
+          </div>
           <p className="text-green-300 text-xs mt-4">
             © 2026 NISGS ART. All rights reserved.
           </p>
