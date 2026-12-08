@@ -59,6 +59,24 @@ type Skipped = { path: string; reason: string };
 type LogLine = { text: string; ok: boolean };
 
 const FOLDER = "application/vnd.google-apps.folder";
+
+// Only real study materials are imported (same types the normal upload form accepts).
+const DOC_EXTS = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx"];
+const IMAGE_EXTS = ["jpg", "jpeg", "png"];
+
+// Folders that hold saved web pages, code builds, etc. — never study materials.
+function isJunkFolder(name: string) {
+  return (
+    /_files$/i.test(name) ||
+    /^\.(vs|git|vscode)$/i.test(name) ||
+    /^(bin|obj|debug|release|node_modules|__macosx)$/i.test(name)
+  );
+}
+
+function fileExt(name: string) {
+  const m = name.match(/\.([A-Za-z0-9]+)$/);
+  return m ? m[1].toLowerCase() : "";
+}
 const MAX_SIZE = 50 * 1024 * 1024;
 
 // Google Docs/Sheets/Slides have no file to download, so export them.
@@ -183,6 +201,7 @@ export default function ImportFromDrive() {
   const [alreadyImported, setAlreadyImported] = useState<PlannedFile[]>([]);
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   const [scanned, setScanned] = useState(false);
+  const [includeImages, setIncludeImages] = useState(false);
 
   const [importing, setImporting] = useState(false);
   const [done, setDone] = useState(0);
@@ -265,6 +284,9 @@ export default function ImportFromDrive() {
       const already: PlannedFile[] = [];
       const skips: Skipped[] = [];
       let foldersSeen = 0;
+      let junkFolders = 0;
+      let otherTypes = 0;
+      const allowed = includeImages ? [...DOC_EXTS, ...IMAGE_EXTS] : DOC_EXTS;
 
       type Ctx = {
         path: string[];
@@ -284,6 +306,10 @@ export default function ImportFromDrive() {
           const path = [...ctx.path, item.name];
 
           if (item.mimeType === FOLDER) {
+            if (isJunkFolder(item.name)) {
+              junkFolders++;
+              continue;
+            }
             const next: Ctx = { ...ctx, path };
             if (!ctx.courseKey) {
               next.curriculum = ctx.curriculum || parseCurriculum(item.name);
@@ -327,8 +353,8 @@ export default function ImportFromDrive() {
             });
             continue;
           }
-          if (item.mimeType.startsWith("application/vnd.google-apps.") && !EXPORTS[item.mimeType]) {
-            skips.push({ path: path.join(" / "), reason: "Google file type that can't be downloaded" });
+          if (!EXPORTS[item.mimeType] && !allowed.includes(fileExt(item.name))) {
+            otherTypes++;
             continue;
           }
           const size = Number(item.size || 0);
@@ -360,14 +386,22 @@ export default function ImportFromDrive() {
         courseDepth: 0,
       });
 
+      // Only keep course folders that actually receive files (no empty folders).
+      const used = new Set([...planned, ...already].map((f) => f.courseKey));
       setCourses(
-        [...courseMap.values()].sort((a, b) => a.key.localeCompare(b.key))
+        [...courseMap.values()]
+          .filter((c) => used.has(c.key))
+          .sort((a, b) => a.key.localeCompare(b.key))
       );
       setFiles(planned);
       setAlreadyImported(already);
       setSkipped(skips);
       setScanned(true);
-      setScanStatus(`Scanned ${foldersSeen} folders.`);
+      setScanStatus(
+        `Scanned ${foldersSeen} folders. Ignored ${otherTypes} non-document files (web pages, code, videos, etc.)` +
+          (includeImages ? "" : " and images") +
+          ` and ${junkFolders} saved-webpage/code folders.`
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scan failed.");
       setScanStatus("");
@@ -561,6 +595,15 @@ export default function ImportFromDrive() {
               </p>
             </div>
           )}
+
+          <label className="flex items-center gap-2 text-gray-900">
+            <input
+              type="checkbox"
+              checked={includeImages}
+              onChange={(e) => setIncludeImages(e.target.checked)}
+            />
+            Also import images (JPG/PNG), e.g. photographed past questions
+          </label>
 
           <button
             onClick={scan}
