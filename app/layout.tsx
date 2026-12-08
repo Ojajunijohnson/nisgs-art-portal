@@ -16,6 +16,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://nisgs-art-portal.vercel.app"),
   title: "NISGS ART Portal",
+  verification: {
+    google: "xRIt-NikOaHcTSuSQR-6EpCudG82wsEpmn7B-brwOc4",
+  },
   keywords: [
     "NISGS ART",
     "NISGS UNILAG",
