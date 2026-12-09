@@ -133,10 +133,6 @@ function normCode(code: string) {
   return code.replace(/\s+/g, "").toUpperCase();
 }
 
-function safeFileName(name: string) {
-  return name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/_+/g, "_").slice(0, 120);
-}
-
 function titleFromFileName(name: string) {
   return name.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[_]+/g, " ").trim() || name;
 }
@@ -167,21 +163,6 @@ async function listChildren(folderId: string, apiKey: string) {
     pageToken = data.nextPageToken || "";
   } while (pageToken);
   return items;
-}
-
-async function downloadDriveFile(file: PlannedFile, apiKey: string) {
-  const exp = EXPORTS[file.mimeType];
-  const url = exp
-    ? `https://www.googleapis.com/drive/v3/files/${file.driveId}/export?mimeType=${encodeURIComponent(
-        exp.mime
-      )}&key=${apiKey}`
-    : `https://www.googleapis.com/drive/v3/files/${file.driveId}?alt=media&supportsAllDrives=true&key=${apiKey}`;
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body?.error?.message || `Download failed (${res.status})`);
-  }
-  return res.blob();
 }
 
 export default function ImportFromDrive() {
@@ -453,62 +434,72 @@ export default function ImportFromDrive() {
       }
       setCourses((prev) => prev.map((c) => ({ ...c, existingId: ids.get(c.key) || c.existingId })));
 
-      // 2. Upload files, 3 at a time
+      // 2. Import files on the server (Vercel downloads from Drive, not this browser)
       const queue = [...files];
       const key = apiKey.trim();
       let count = 0;
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+      class RetryableError extends Error {}
 
       async function uploadOne(f: PlannedFile) {
         const course = courses.find((c) => c.key === f.courseKey)!;
         const courseId = ids.get(f.courseKey);
         if (!courseId) throw new Error("its course folder could not be created");
 
-        const blob = await downloadDriveFile(f, key);
-        if (blob.size > MAX_SIZE) throw new Error("larger than 50MB");
-
-        const exp = EXPORTS[f.mimeType];
-        const fileName = exp ? `${f.name}.${exp.ext}` : f.name;
-        const filePath = `${userId}/drive-import/${f.driveId}__${safeFileName(fileName)}`;
-
-        const { error: upErr } = await supabase.storage
-          .from("materials")
-          .upload(filePath, blob, {
-            upsert: true,
-            contentType: exp ? exp.mime : f.mimeType || blob.type,
-          });
-        if (upErr) throw upErr;
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) throw new Error("Login session expired. Log in again and re-run.");
 
         const title = f.subPath
           ? `${titleFromFileName(f.name)} (${f.subPath})`
           : titleFromFileName(f.name);
 
-        const { error: insErr } = await supabase.from("materials").insert({
-          title,
-          course_code: course.course_code,
-          course_id: courseId,
-          curriculum: course.curriculum,
-          description: `Imported from Google Drive: ${f.drivePath}`,
-          file_path: filePath,
-          uploader_id: userId,
-          status: "approved",
-        });
-        if (insErr) {
-          await supabase.storage.from("materials").remove([filePath]);
-          throw insErr;
+        let res: Response;
+        try {
+          res = await fetch("/api/admin/drive-import", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${session.access_token}`,
+            },
+            body: JSON.stringify({
+              apiKey: key,
+              driveId: f.driveId,
+              name: f.name,
+              mimeType: f.mimeType,
+              title,
+              description: `Imported from Google Drive: ${f.drivePath}`,
+              courseId,
+              courseCode: course.course_code,
+              curriculum: course.curriculum,
+            }),
+          });
+        } catch {
+          throw new RetryableError("connection lost");
         }
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) return;
+        const msg = data?.error || `Server returned ${res.status}`;
+        if (data?.retry || res.status === 504 || res.status >= 500) throw new RetryableError(msg);
+        throw new Error(msg);
       }
 
       async function worker() {
         while (queue.length) {
           const f = queue.shift()!;
           let lastErr: unknown = null;
-          for (let attempt = 0; attempt < 2; attempt++) {
+          // Up to 8 tries; when Google or the network is busy, wait longer each time.
+          for (let attempt = 0; attempt < 8; attempt++) {
             try {
               await uploadOne(f);
               lastErr = null;
               break;
             } catch (e) {
               lastErr = e;
+              if (!(e instanceof RetryableError)) break;
+              await sleep(Math.min(15000 * 2 ** attempt, 300000));
             }
           }
           if (lastErr) {
@@ -525,7 +516,7 @@ export default function ImportFromDrive() {
         }
       }
 
-      await Promise.all([worker(), worker(), worker()]);
+      await Promise.all([worker(), worker()]);
       setFinished(true);
     } finally {
       setImporting(false);
