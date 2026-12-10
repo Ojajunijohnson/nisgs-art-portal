@@ -51,7 +51,7 @@ export default function ResendConfirmation({ initialEmail = "", startCooldown = 
 
     setSecondsLeft(COOLDOWN_SECONDS);
     setMessage(
-      "A new confirmation email is on its way. Open the newest email: links in older emails no longer work."
+      "If this email is registered and not yet confirmed, a new link is on its way: open the newest email. Already confirmed? Just sign in, or use Forgot Password if you don't remember your password."
     );
   };
 
