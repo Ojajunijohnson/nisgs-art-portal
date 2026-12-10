@@ -17,14 +17,13 @@ export default function LoginPage() {
   const [resetLoading, setResetLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [showResend, setShowResend] = useState(false);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setMessage("");
     setIsError(false);
-    setUnconfirmed(false);
 
     const { error } = await supabase.auth.signInWithPassword({
       email,
@@ -36,7 +35,7 @@ export default function LoginPage() {
     if (error) {
       setIsError(true);
       setMessage(friendlyAuthError(error));
-      setUnconfirmed(error.code === "email_not_confirmed");
+      if (error.code === "email_not_confirmed") setShowResend(true);
       return;
     }
 
@@ -195,7 +194,20 @@ export default function LoginPage() {
           </p>
         )}
 
-        {unconfirmed && <ResendConfirmation initialEmail={email.trim()} />}
+        {showResend ? (
+          <ResendConfirmation initialEmail={email.trim()} />
+        ) : (
+          <p className="text-center text-sm text-gray-700 mt-5">
+            Didn&apos;t get your confirmation email?{" "}
+            <button
+              type="button"
+              onClick={() => setShowResend(true)}
+              className="text-green-800 font-bold hover:underline"
+            >
+              Resend it
+            </button>
+          </p>
+        )}
 
         <p className="text-center text-sm text-gray-700 mt-6">
           Don&apos;t have an account?{" "}
