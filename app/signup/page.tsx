@@ -4,11 +4,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { friendlyAuthError } from "@/lib/authErrors";
+import ResendConfirmation from "@/components/ResendConfirmation";
 
 export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const [sentTo, setSentTo] = useState("");
 
   const [form, setForm] = useState({
     full_name: "",
@@ -32,8 +35,9 @@ export default function SignupPage() {
     setIsError(false);
 
     try {
-      const { error } = await supabase.auth.signUp({
-        email: form.email.trim(),
+      const email = form.email.trim();
+      const { data, error } = await supabase.auth.signUp({
+        email,
         password: form.password,
         options: {
           emailRedirectTo: `${window.location.origin}/auth/callback`,
@@ -48,13 +52,19 @@ export default function SignupPage() {
 
       if (error) {
         setIsError(true);
-        setMessage(error.message);
+        setMessage(friendlyAuthError(error));
         return;
       }
 
-      setMessage(
-        "Registration successful! Please check your email and confirm your email address to access the student portal."
-      );
+      // Supabase answers a sign-up for an already confirmed email with a user that has
+      // no identities, and sends nothing, so say so instead of claiming success.
+      if (data.user && data.user.identities?.length === 0) {
+        setIsError(true);
+        setMessage(friendlyAuthError({ code: "user_already_exists" }));
+        return;
+      }
+
+      setSentTo(email);
     } catch {
       setIsError(true);
       setMessage("Something went wrong. Please try again.");
@@ -74,6 +84,26 @@ export default function SignupPage() {
           </p>
         </div>
 
+        {sentTo ? (
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-green-900">Check your email</h2>
+            <p className="mt-3 text-sm text-gray-700">
+              We sent a confirmation link to <strong className="text-gray-900">{sentTo}</strong>.
+              Open it to confirm your account, then sign in.
+            </p>
+            <p className="mt-2 text-sm text-gray-700">
+              It can take a minute to arrive. Don&apos;t sign up again: each new email cancels the
+              link in the previous one.
+            </p>
+            <ResendConfirmation initialEmail={sentTo} startCooldown />
+            <Link
+              href="/login"
+              className="mt-6 inline-block text-sm font-bold text-green-800 hover:underline"
+            >
+              Go to Sign in
+            </Link>
+          </div>
+        ) : (
         <form onSubmit={handleSignup} className="space-y-5">
           <div>
             <label className="block text-sm font-semibold text-gray-900 mb-2">
@@ -173,6 +203,7 @@ export default function SignupPage() {
             {loading ? "Creating Account..." : "Create Student Account"}
           </button>
         </form>
+        )}
 
         {message && (
           <p

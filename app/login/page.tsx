@@ -5,6 +5,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { friendlyAuthError } from "@/lib/authErrors";
+import ResendConfirmation from "@/components/ResendConfirmation";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,12 +17,14 @@ export default function LoginPage() {
   const [resetLoading, setResetLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setMessage("");
     setIsError(false);
+    setUnconfirmed(false);
 
     const { error } = await supabase.auth.signInWithPassword({
       email,
@@ -31,7 +35,8 @@ export default function LoginPage() {
 
     if (error) {
       setIsError(true);
-      setMessage(error.message);
+      setMessage(friendlyAuthError(error));
+      setUnconfirmed(error.code === "email_not_confirmed");
       return;
     }
 
@@ -103,7 +108,7 @@ export default function LoginPage() {
 
     if (error) {
       setIsError(true);
-      setMessage(error.message);
+      setMessage(friendlyAuthError(error));
       return;
     }
 
@@ -190,8 +195,10 @@ export default function LoginPage() {
           </p>
         )}
 
+        {unconfirmed && <ResendConfirmation initialEmail={email.trim()} />}
+
         <p className="text-center text-sm text-gray-700 mt-6">
-          Don't have an account?{" "}
+          Don&apos;t have an account?{" "}
           <Link
             href="/signup"
             className="text-green-800 font-bold hover:underline"
