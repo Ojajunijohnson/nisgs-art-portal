@@ -54,6 +54,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#14532d",
+  // Lets the phone tab bar sit above the gesture area on edge-to-edge screens.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

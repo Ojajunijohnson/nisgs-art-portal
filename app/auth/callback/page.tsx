@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { friendlyAuthError } from "@/lib/authErrors";
 import ResendConfirmation from "@/components/ResendConfirmation";
+import AuthLayout from "@/components/AuthLayout";
 import type { EmailOtpType } from "@supabase/supabase-js";
 
 type Status = "working" | "failed" | "done";
@@ -83,33 +84,32 @@ export default function AuthCallbackPage() {
     };
   }, [router]);
 
-  return (
-    <main className="min-h-screen flex items-center justify-center bg-gray-100 px-4 py-12">
-      <div className="bg-white rounded-xl shadow-lg p-8 text-center max-w-md w-full">
-        <h1 className="text-2xl font-bold text-green-900 mb-4">NISGS ART</h1>
-        <p className={status === "failed" ? "text-red-700 font-medium" : "text-gray-700"}>{message}</p>
+return (
+    <AuthLayout
+      title={status === "failed" ? "This link didn't work" : status === "done" ? "Email confirmed" : "One moment..."}
+    >
+      <p className={status === "failed" ? "notice notice-error" : "text-sm text-muted"}>{message}</p>
 
-        {status === "failed" &&
-          (isRecovery ? (
-            <p className="mt-4 text-sm text-gray-700">
-              Go back to{" "}
-              <Link href="/login" className="font-bold text-green-800 hover:underline">
+      {status === "failed" &&
+        (isRecovery ? (
+          <p className="mt-4 text-sm text-muted">
+            Go back to{" "}
+            <Link href="/login" className="font-bold text-brand-ink hover:underline">
+              Sign in
+            </Link>{" "}
+            and tap Forgot password to get a new reset link.
+          </p>
+        ) : (
+          <>
+            <ResendConfirmation />
+            <p className="mt-4 text-center text-sm text-muted">
+              Already confirmed?{" "}
+              <Link href="/login" className="font-bold text-brand-ink hover:underline">
                 Sign in
-              </Link>{" "}
-              and tap Forgot Password to get a new reset link.
+              </Link>
             </p>
-          ) : (
-            <>
-              <ResendConfirmation />
-              <p className="mt-4 text-sm text-gray-700">
-                Already confirmed?{" "}
-                <Link href="/login" className="font-bold text-green-800 hover:underline">
-                  Sign in
-                </Link>
-              </p>
-            </>
-          ))}
-      </div>
-    </main>
+          </>
+        ))}
+    </AuthLayout>
   );
 }

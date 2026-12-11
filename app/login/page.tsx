@@ -5,6 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AuthLayout from "@/components/AuthLayout";
 import { friendlyAuthError } from "@/lib/authErrors";
 import ResendConfirmation from "@/components/ResendConfirmation";
 
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [showResend, setShowResend] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -116,109 +118,89 @@ export default function LoginPage() {
     );
   };
 
-  return (
-    <main className="min-h-screen bg-gray-100 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-green-900">
-            NISGS ART
-          </h1>
-
-          <p className="text-gray-700 font-medium mt-2">
-            Student Login
-          </p>
-
-          <p className="text-gray-600 text-sm mt-1">
-            UNILAG Surveying and Geo-informatics
-          </p>
+return (
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to open your course materials."
+      footer={
+        <>
+          New here?{" "}
+          <Link href="/signup" className="font-bold text-brand-ink hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleLogin} className="space-y-4">
+        <div>
+          <label htmlFor="email" className="field-label">Email</label>
+          <input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="input"
+            placeholder="you@example.com"
+          />
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-5">
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Email Address
-            </label>
-
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-700"
-              placeholder="Enter your registered email"
-            />
+        <div>
+          <div className="flex items-center justify-between">
+            <label htmlFor="password" className="field-label">Password</label>
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={resetLoading}
+              className="mb-1.5 text-sm font-semibold text-brand-ink hover:underline disabled:opacity-50"
+            >
+              {resetLoading ? "Sending link..." : "Forgot password?"}
+            </button>
           </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Password
-            </label>
-
+          <div className="relative">
             <input
-              type="password"
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-green-700"
-              placeholder="Enter your password"
+              className="input pr-16"
+              placeholder="Your password"
             />
-
-            <div className="text-right mt-2">
-              <button
-                type="button"
-                onClick={handleForgotPassword}
-                disabled={resetLoading}
-                className="text-sm text-green-800 font-semibold hover:underline disabled:opacity-50"
-              >
-                {resetLoading ? "Sending link..." : "Forgot Password?"}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-green-800 hover:bg-green-900 text-white font-bold py-3 rounded-lg transition disabled:opacity-50"
-          >
-            {loading ? "Signing In..." : "Sign In"}
-          </button>
-        </form>
-
-        {message && (
-          <p
-            className={`mt-5 text-center text-sm font-medium ${
-              isError ? "text-red-700" : "text-green-800"
-            }`}
-          >
-            {message}
-          </p>
-        )}
-
-        {showResend ? (
-          <ResendConfirmation initialEmail={email.trim()} />
-        ) : (
-          <p className="text-center text-sm text-gray-700 mt-5">
-            Didn&apos;t get your confirmation email?{" "}
             <button
               type="button"
-              onClick={() => setShowResend(true)}
-              className="text-green-800 font-bold hover:underline"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2.5 py-1.5 text-xs font-bold text-muted hover:bg-surface-2"
             >
-              Resend it
+              {showPassword ? "Hide" : "Show"}
             </button>
-          </p>
-        )}
+          </div>
+        </div>
 
-        <p className="text-center text-sm text-gray-700 mt-6">
-          Don&apos;t have an account?{" "}
-          <Link
-            href="/signup"
-            className="text-green-800 font-bold hover:underline"
-          >
-            Register here
-          </Link>
+        <button type="submit" disabled={loading} className="btn btn-primary btn-block">
+          {loading ? "Signing in..." : "Sign in"}
+        </button>
+      </form>
+
+      {message && (
+        <p role="status" className={`notice mt-4 ${isError ? "notice-error" : "notice-success"}`}>
+          {message}
         </p>
-      </div>
-    </main>
+      )}
+
+      {showResend ? (
+        <ResendConfirmation initialEmail={email.trim()} />
+      ) : (
+        <p className="mt-5 text-center text-sm text-muted">
+          Didn&apos;t get your confirmation email?{" "}
+          <button type="button" onClick={() => setShowResend(true)} className="font-bold text-brand-ink hover:underline">
+            Resend it
+          </button>
+        </p>
+      )}
+    </AuthLayout>
   );
 }

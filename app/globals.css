@@ -1,26 +1,158 @@
 @import "tailwindcss";
 
+/*
+ * NISGS ART design tokens. Student pages use these through the utilities
+ * below (bg-surface, text-fg, border-line, bg-brand, ...), so they switch to
+ * dark mode on their own when the phone or computer is in dark mode.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f7f5;
+  --foreground: #0f1a14;
+
+  --surface: #ffffff;
+  --surface-2: #eef3f0;
+  --line: #dde6e0;
+  --muted: #5b6b62;
+
+  --brand: #166534;
+  --brand-strong: #14532d;
+  --brand-deep: #052e16;
+  --brand-soft: #e3f3e8;
+  --brand-ink: #14532d;
+  --accent: #22c55e;
+  --on-brand: #ffffff;
+
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --warning: #a16207;
+  --warning-soft: #fdf4dc;
+
+  --shadow: 0 1px 2px rgb(16 40 26 / 0.06), 0 4px 16px rgb(16 40 26 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b1210;
+    --foreground: #e7efea;
+
+    --surface: #121c18;
+    --surface-2: #19261f;
+    --line: #26352d;
+    --muted: #93a69b;
+
+    --brand: #22a355;
+    --brand-strong: #1c8a48;
+    --brand-deep: #06180e;
+    --brand-soft: #143222;
+    --brand-ink: #7ee2a3;
+    --accent: #4ade80;
+    --on-brand: #ffffff;
+
+    --danger: #f87171;
+    --danger-soft: #3a1616;
+    --warning: #fbbf24;
+    --warning-soft: #33280b;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.25);
+  }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-bg: var(--background);
+  --color-fg: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-ink: var(--brand-ink);
+  --color-accent: var(--accent);
+  --color-on-brand: var(--on-brand);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --shadow-card: var(--shadow);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Pages built on the design tokens follow the device's light or dark mode. */
+.themed {
+  color-scheme: light dark;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-surface shadow-card;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand text-on-brand hover:bg-brand-strong active:scale-[0.98];
+  }
+  .btn-secondary {
+    @apply border border-line bg-surface text-fg hover:bg-surface-2 active:scale-[0.98];
+  }
+  .btn-soft {
+    @apply bg-brand-soft text-brand-ink hover:brightness-95 active:scale-[0.98];
+  }
+  .btn-danger {
+    @apply bg-danger text-white hover:brightness-110 active:scale-[0.98];
+  }
+  .btn-block {
+    @apply w-full py-3.5 text-base;
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-sm font-semibold text-fg;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-fg placeholder:text-muted outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/15 disabled:opacity-60;
+  }
+
+  .eyebrow {
+    @apply text-xs font-bold uppercase tracking-[0.14em] text-brand-ink;
+  }
+
+  .notice {
+    @apply rounded-xl px-4 py-3 text-sm font-medium;
+  }
+  .notice-error {
+    @apply bg-danger-soft text-danger;
+  }
+  .notice-success {
+    @apply bg-brand-soft text-brand-ink;
+  }
+  .notice-warning {
+    @apply bg-warning-soft text-warning;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-xl bg-surface-2;
+  }
+}
+
+/* Room for the phone tab bar, including the gesture area on newer phones. */
+.pb-tabbar {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .pb-tabbar {
+    padding-bottom: 3rem;
+  }
 }

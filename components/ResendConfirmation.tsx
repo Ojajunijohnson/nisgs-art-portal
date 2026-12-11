@@ -58,10 +58,10 @@ export default function ResendConfirmation({ initialEmail = "", startCooldown = 
   return (
     <form
       onSubmit={handleResend}
-      className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-left"
+      className="mt-6 rounded-2xl border border-line bg-surface-2 p-4 text-left"
     >
-      <p className="text-sm font-semibold text-green-900">Didn&apos;t get the email, or the link failed?</p>
-      <p className="mt-1 text-xs text-gray-700">
+      <p className="text-sm font-bold text-fg">Didn&apos;t get the email, or the link failed?</p>
+      <p className="mt-1 text-xs text-muted">
         Check Spam and Promotions first. Each new email replaces the link in the previous one, so
         always use the newest email.
       </p>
@@ -76,13 +76,13 @@ export default function ResendConfirmation({ initialEmail = "", startCooldown = 
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="Your registered email"
-        className="mt-3 w-full rounded-lg border border-gray-400 bg-white p-3 text-gray-900"
+        className="input mt-3"
       />
 
       <button
         type="submit"
         disabled={sending || secondsLeft > 0 || !email.trim()}
-        className="mt-3 w-full rounded-lg bg-green-800 py-3 font-bold text-white transition hover:bg-green-900 disabled:opacity-50"
+        className="btn btn-soft mt-3 w-full"
       >
         {sending
           ? "Sending..."
@@ -94,7 +94,7 @@ export default function ResendConfirmation({ initialEmail = "", startCooldown = 
       {message && (
         <p
           role="status"
-          className={`mt-3 text-center text-sm font-medium ${isError ? "text-red-700" : "text-green-800"}`}
+          className={`notice mt-3 ${isError ? "notice-error" : "notice-success"}`}
         >
           {message}
         </p>

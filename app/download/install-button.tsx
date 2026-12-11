@@ -31,7 +31,7 @@ export default function InstallButton() {
   }, []);
 
   if (installed) {
-    return <p className="mt-4 text-sm font-semibold text-green-800">Installed. Look for NISGS ART on your desktop or Start menu.</p>;
+    return <p className="notice notice-success mt-4">Installed. Look for NISGS ART on your desktop or Start menu.</p>;
   }
 
   if (!promptEvent) return null;
@@ -43,7 +43,7 @@ export default function InstallButton() {
         await promptEvent.userChoice;
         setPromptEvent(null);
       }}
-      className="mt-4 border border-green-900 text-green-900 font-bold px-6 py-3 rounded-lg hover:bg-green-50"
+      className="btn btn-secondary mt-4"
     >
       Install on this computer
     </button>

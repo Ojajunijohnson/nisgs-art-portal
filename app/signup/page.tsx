@@ -4,6 +4,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import AuthLayout from "@/components/AuthLayout";
 import { friendlyAuthError } from "@/lib/authErrors";
 import ResendConfirmation from "@/components/ResendConfirmation";
 
@@ -73,89 +74,67 @@ export default function SignupPage() {
     }
   };
 
+if (sentTo) {
+    return (
+      <AuthLayout
+        title="Check your email"
+        subtitle="One more step to finish creating your account."
+        footer={
+          <Link href="/login" className="font-bold text-brand-ink hover:underline">
+            Go to sign in
+          </Link>
+        }
+      >
+        <p className="text-sm text-fg">
+          We sent a confirmation link to <strong className="break-all">{sentTo}</strong>. Open it to
+          confirm your account, then sign in.
+        </p>
+        <p className="mt-2 text-sm text-muted">
+          It can take a minute to arrive. Don&apos;t sign up again: each new email cancels the link in
+          the previous one.
+        </p>
+        <ResendConfirmation initialEmail={sentTo} startCooldown />
+      </AuthLayout>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-gray-100 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-xl p-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-green-900">NISGS ART</h1>
-          <p className="text-gray-700 mt-2 font-medium">Student Registration</p>
-          <p className="text-gray-600 text-sm mt-1">
-            UNILAG Surveying and Geo-informatics
+    <AuthLayout
+      title="Create your account"
+      subtitle="For UNILAG Surveying and Geo-informatics students. An admin verifies new accounts."
+      footer={
+        <>
+          <p>
+            Already registered?{" "}
+            <Link href="/login" className="font-bold text-brand-ink hover:underline">
+              Sign in
+            </Link>
           </p>
+          <p className="mt-3 text-xs">
+            See our{" "}
+            <Link href="/privacy" className="font-semibold underline">
+              Privacy Policy
+            </Link>{" "}
+            for how we use your information.
+          </p>
+        </>
+      }
+    >
+      <form onSubmit={handleSignup} className="space-y-4">
+        <div>
+          <label htmlFor="full_name" className="field-label">Full name</label>
+          <input id="full_name" name="full_name" autoComplete="name" value={form.full_name} onChange={handleChange} required className="input" placeholder="As on your school records" />
         </div>
 
-        {sentTo ? (
-          <div className="text-center">
-            <h2 className="text-xl font-bold text-green-900">Check your email</h2>
-            <p className="mt-3 text-sm text-gray-700">
-              We sent a confirmation link to <strong className="text-gray-900">{sentTo}</strong>.
-              Open it to confirm your account, then sign in.
-            </p>
-            <p className="mt-2 text-sm text-gray-700">
-              It can take a minute to arrive. Don&apos;t sign up again: each new email cancels the
-              link in the previous one.
-            </p>
-            <ResendConfirmation initialEmail={sentTo} startCooldown />
-            <Link
-              href="/login"
-              className="mt-6 inline-block text-sm font-bold text-green-800 hover:underline"
-            >
-              Go to Sign in
-            </Link>
-          </div>
-        ) : (
-        <form onSubmit={handleSignup} className="space-y-5">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Full Name
-            </label>
-            <input
-              name="full_name"
-              value={form.full_name}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white"
-              placeholder="Enter your full name"
-            />
+            <label htmlFor="matric_number" className="field-label">Matric number</label>
+            <input id="matric_number" name="matric_number" inputMode="numeric" value={form.matric_number} onChange={handleChange} required className="input" placeholder="e.g. 210401001" />
           </div>
-
           <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Matric Number
-            </label>
-            <input
-              name="matric_number"
-              value={form.matric_number}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white"
-              placeholder="Enter your matric number"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Department
-            </label>
-            <input
-              value={form.department}
-              readOnly
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-gray-100"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Academic Level
-            </label>
-            <select
-              name="academic_level"
-              value={form.academic_level}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white"
-            >
-              <option value="">Select your level</option>
+            <label htmlFor="academic_level" className="field-label">Level</label>
+            <select id="academic_level" name="academic_level" value={form.academic_level} onChange={handleChange} required className="input">
+              <option value="">Select level</option>
               <option value="100 Level">100 Level</option>
               <option value="200 Level">200 Level</option>
               <option value="300 Level">300 Level</option>
@@ -163,73 +142,33 @@ export default function SignupPage() {
               <option value="500 Level">500 Level</option>
             </select>
           </div>
+        </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Email Address
-            </label>
-            <input
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white"
-              placeholder="Enter your email address"
-            />
-          </div>
+        <div>
+          <label htmlFor="department" className="field-label">Department</label>
+          <input id="department" value={form.department} readOnly className="input bg-surface-2 text-muted" />
+        </div>
 
-          <div>
-            <label className="block text-sm font-semibold text-gray-900 mb-2">
-              Password
-            </label>
-            <input
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={handleChange}
-              required
-              minLength={8}
-              className="w-full border border-gray-400 rounded-lg p-3 text-gray-900 bg-white"
-              placeholder="At least 8 characters"
-            />
-          </div>
+        <div>
+          <label htmlFor="email" className="field-label">Email</label>
+          <input id="email" name="email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={handleChange} required className="input" placeholder="you@example.com" />
+        </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-green-800 hover:bg-green-900 text-white font-bold py-3 rounded-lg transition disabled:opacity-50"
-          >
-            {loading ? "Creating Account..." : "Create Student Account"}
-          </button>
-        </form>
-        )}
+        <div>
+          <label htmlFor="password" className="field-label">Password</label>
+          <input id="password" name="password" type="password" autoComplete="new-password" value={form.password} onChange={handleChange} required minLength={8} className="input" placeholder="At least 8 characters" />
+        </div>
 
-        {message && (
-          <p
-            className={`mt-5 text-center text-sm font-medium ${
-              isError ? "text-red-700" : "text-green-800"
-            }`}
-          >
-            {message}
-          </p>
-        )}
+        <button type="submit" disabled={loading} className="btn btn-primary btn-block">
+          {loading ? "Creating account..." : "Create account"}
+        </button>
+      </form>
 
-        <p className="text-center text-sm text-gray-700 mt-6">
-          Already registered?{" "}
-          <Link href="/login" className="text-green-800 font-bold hover:underline">
-            Sign in
-          </Link>
+      {message && (
+        <p role="status" className={`notice mt-4 ${isError ? "notice-error" : "notice-success"}`}>
+          {message}
         </p>
-
-        <p className="text-center text-xs text-gray-500 mt-4">
-          See our{" "}
-          <Link href="/privacy" className="text-green-800 font-semibold hover:underline">
-            Privacy Policy
-          </Link>{" "}
-          for how we use your information.
-        </p>
-      </div>
-    </main>
+      )}
+    </AuthLayout>
   );
 }

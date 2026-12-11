@@ -1,315 +1,278 @@
-
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import AppShell from "@/components/AppShell";
+import {
+  ArrowRightIcon,
+  BookIcon,
+  FolderIcon,
+  PhoneIcon,
+  SearchIcon,
+  StarIcon,
+  UploadIcon,
+  UsersIcon,
+} from "@/components/icons";
+import { RecentFiles } from "@/components/materials";
 import { supabase } from "@/lib/supabase";
 
+type Viewer =
+  | { state: "loading" }
+  | { state: "guest" }
+  | { state: "member"; firstName: string; verified: boolean };
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export default function Home() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [viewer, setViewer] = useState<Viewer>({ state: "loading" });
 
   useEffect(() => {
-    const checkSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+    let active = true;
 
-      setIsLoggedIn(!!session);
-      setAuthLoading(false);
-    };
+    async function load(userId: string | undefined) {
+      if (!userId) {
+        if (active) setViewer({ state: "guest" });
+        return;
+      }
+      const { data } = await supabase
+        .from("profiles")
+        .select("full_name, role, verification_status")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!active) return;
+      setViewer({
+        state: "member",
+        firstName: (data?.full_name || "").trim().split(/\s+/)[0] || "",
+        verified: data?.role === "admin" || data?.verification_status === "verified",
+      });
+    }
 
-    checkSession();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setIsLoggedIn(!!session);
-      setAuthLoading(false);
+    supabase.auth.getSession().then(({ data }) => load(data.session?.user.id));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") load(session?.user.id);
     });
 
     return () => {
-      subscription.unsubscribe();
+      active = false;
+      data.subscription.unsubscribe();
     };
   }, []);
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
+  return (
+    <AppShell>
+      {viewer.state === "loading" ? (
+        <div className="space-y-4">
+          <div className="skeleton h-44" />
+          <div className="skeleton h-14" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="skeleton h-28" />
+            <div className="skeleton h-28" />
+          </div>
+        </div>
+      ) : viewer.state === "member" ? (
+        <MemberHome firstName={viewer.firstName} verified={viewer.verified} />
+      ) : (
+        <GuestHome />
+      )}
+    </AppShell>
+  );
+}
 
-    const { error } = await supabase.auth.signOut();
+function MemberHome({ firstName, verified }: { firstName: string; verified: boolean }) {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
 
-    setLoggingOut(false);
-
-    if (error) {
-      alert("Unable to log out. Please try again.");
-      return;
-    }
-
-    setIsLoggedIn(false);
-    window.location.href = "/";
-  };
+  const tiles = [
+    { href: "/materials/new", label: "New Curriculum", icon: BookIcon },
+    { href: "/materials/old", label: "Old Curriculum", icon: FolderIcon },
+    { href: "/materials/upload", label: "Upload a file", icon: UploadIcon },
+    { href: "/executives", label: "Executives", icon: UsersIcon },
+  ];
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="space-y-7">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-strong to-brand-deep p-6 text-white shadow-card sm:p-8">
+        <Image
+          src="/nisgs-logo.png"
+          alt=""
+          width={220}
+          height={220}
+          className="pointer-events-none absolute -right-10 -top-8 h-48 w-48 opacity-10 sm:h-56 sm:w-56"
+        />
+        <p className="text-sm font-semibold text-green-200">{greeting()}</p>
+        <h1 className="mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          {firstName ? `${firstName}, ready to study?` : "Ready to study?"}
+        </h1>
+        <p className="mt-2 max-w-md text-sm text-green-100/90">
+          Notes, past questions and more for every course, sorted by year and semester.
+        </p>
 
-      {/* Navigation */}
-      <nav className="bg-green-950 text-white px-6 py-4">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3">
-            <Image
-              src="/nisgs-logo.png"
-              alt="NISGS ART Logo"
-              width={55}
-              height={55}
-              className="w-[55px] h-[55px] object-contain shrink-0"
-              priority
-            />
+        <form
+          className="relative mt-5 max-w-lg"
+          onSubmit={(e) => {
+            e.preventDefault();
+            router.push(`/materials?q=${encodeURIComponent(query.trim())}`);
+          }}
+        >
+          <SearchIcon size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search courses, e.g. SVG 201"
+            aria-label="Search courses"
+            className="w-full rounded-2xl border-0 bg-white py-3.5 pl-12 pr-4 text-base text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/30"
+          />
+        </form>
+      </section>
 
-            <div>
-              <h1 className="text-xl font-bold tracking-wide">
-                NISGS ART
-              </h1>
-              <p className="text-xs text-green-200">
-                UNILAG CHAPTER
-              </p>
-            </div>
-          </div>
+      {!verified && (
+        <p className="notice notice-warning">
+          Your account is waiting for an administrator to verify it. You&apos;ll be able to open
+          materials once it&apos;s approved.
+        </p>
+      )}
 
-          <div className="flex gap-3 md:gap-7 items-center text-sm">
-            <div className="hidden md:flex gap-7 items-center">
-              <a href="#home">Home</a>
-              <a href="#materials">Materials</a>
-              <a href="#executives">Executives</a>
-              <a href="#spotlight">Spotlight</a>
-            </div>
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {tiles.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} className="card flex flex-col gap-3 p-4 transition hover:border-brand/50 active:scale-[0.98]">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
+              <Icon size={22} />
+            </span>
+            <span className="font-bold leading-tight">{label}</span>
+          </Link>
+        ))}
+      </section>
 
-            {!authLoading && (
-              <>
-                {!isLoggedIn ? (
-                  <>
-                    <a
-                      href="/login"
-                      className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold"
-                    >
-                      Student Login
-                    </a>
+      <RecentFiles title="Pick up where you left off" />
 
-                    <a
-                      href="/signup"
-                      className="bg-green-500 hover:bg-green-400 text-white px-4 md:px-5 py-2 rounded-lg font-semibold"
-                    >
-                      Sign Up
-                    </a>
-                  </>
-                ) : (
-                  <>
-                    <a
-                      href="/account"
-                      className="border border-green-300 text-white px-4 md:px-5 py-2 rounded-lg font-semibold"
-                    >
-                      My Account
-                    </a>
+      <section className="grid gap-3 md:grid-cols-2">
+        <Link href="/spotlight" className="card group flex items-center gap-4 p-5 transition hover:border-brand/50">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-600 dark:text-amber-400">
+            <StarIcon size={24} />
+          </span>
+          <span className="flex-1">
+            <span className="block font-bold">ART Spotlight</span>
+            <span className="block text-sm text-muted">Achievements, research and announcements</span>
+          </span>
+          <ArrowRightIcon size={18} className="text-muted transition group-hover:translate-x-0.5" />
+        </Link>
+        <Link href="/executives" className="card group flex items-center gap-4 p-5 transition hover:border-brand/50">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
+            <UsersIcon size={24} />
+          </span>
+          <span className="flex-1">
+            <span className="block font-bold">Meet the executives</span>
+            <span className="block text-sm text-muted">The team behind the Academic Research Team</span>
+          </span>
+          <ArrowRightIcon size={18} className="text-muted transition group-hover:translate-x-0.5" />
+        </Link>
+      </section>
 
-                    <button
-                      onClick={handleLogout}
-                      disabled={loggingOut}
-                      className="bg-white text-green-950 px-4 md:px-5 py-2 rounded-lg font-semibold disabled:opacity-50"
-                    >
-                      {loggingOut ? "Logging Out..." : "Logout"}
-                    </button>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </nav>
+      <Footer />
+    </div>
+  );
+}
 
-      {/* Hero Section */}
-      <section id="home" className="bg-green-950 text-white px-6 py-24">
-        <div className="max-w-7xl mx-auto">
-          <p className="text-green-300 font-semibold mb-4 tracking-widest">
-            ACADEMIC RESEARCH TEAM
-          </p>
+function GuestHome() {
+  const features = [
+    {
+      icon: BookIcon,
+      title: "Every course in one place",
+      text: "Notes, past questions and textbooks sorted by curriculum, year, semester and course.",
+    },
+    {
+      icon: UploadIcon,
+      title: "Share what helped you",
+      text: "Upload useful files for your classmates. Admins check every upload first.",
+    },
+    {
+      icon: StarIcon,
+      title: "Stay in the loop",
+      text: "Spotlight stories, announcements and the executives who run the team.",
+    },
+  ];
 
-          <h2 className="text-4xl md:text-6xl font-bold max-w-3xl leading-tight">
-            Learn. Research.
-            <span className="text-green-300"> Share.</span>
-          </h2>
-
-          <p className="mt-6 text-green-100 max-w-xl text-lg leading-relaxed">
-            Your academic resource centre for Surveying and
-            Geo-informatics students at the University of Lagos.
-            Access learning materials, share knowledge and grow
-            together.
-          </p>
-
-          <div className="flex flex-wrap gap-4 mt-9">
-            {!authLoading && !isLoggedIn && (
-              <a
-                href="/signup"
-                className="bg-white text-green-950 px-7 py-3 rounded-lg font-bold hover:bg-green-100"
-              >
-                Get Started →
-              </a>
-            )}
-
-            <a
-              href="#materials"
-              className="border border-green-300 px-7 py-3 rounded-lg font-semibold hover:bg-green-900"
-            >
-              Explore Materials
-            </a>
-
-            <a
-              href="/download"
-              className="bg-green-500 hover:bg-green-400 text-white px-7 py-3 rounded-lg font-bold"
-            >
-              📱 Get the App
-            </a>
-          </div>
+  return (
+    <div className="space-y-10">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-strong to-brand-deep px-6 py-10 text-white shadow-card sm:px-10 sm:py-14">
+        <Image
+          src="/nisgs-logo.png"
+          alt=""
+          width={320}
+          height={320}
+          className="pointer-events-none absolute -right-16 -top-10 h-64 w-64 opacity-10 sm:h-80 sm:w-80"
+          priority
+        />
+        <p className="text-xs font-bold tracking-[0.2em] text-green-200">ACADEMIC RESEARCH TEAM</p>
+        <h1 className="mt-3 max-w-xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+          Learn. Research. <span className="text-accent">Share.</span>
+        </h1>
+        <p className="mt-4 max-w-lg text-base text-green-100/90">
+          The academic resource centre for Surveying and Geo-informatics students at the
+          University of Lagos.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link href="/signup" className="btn bg-white px-6 text-brand-deep hover:bg-green-50">
+            Create account <ArrowRightIcon size={18} />
+          </Link>
+          <Link href="/login" className="btn border border-white/30 px-6 text-white hover:bg-white/10">
+            Sign in
+          </Link>
         </div>
       </section>
 
-      {/* Welcome */}
-      <section className="max-w-7xl mx-auto px-6 py-16">
-        <div className="text-center max-w-2xl mx-auto">
-          <p className="text-green-700 font-bold text-sm tracking-widest">
-            WELCOME TO NISGS ART
-          </p>
-
-          <h2 className="text-3xl font-bold mt-3">
-            Your Academic Community
-          </h2>
-
-          <p className="text-slate-600 mt-4 leading-relaxed">
-            A central platform created to help students access
-            academic resources, exchange knowledge and stay
-            connected with the Academic Research Team.
-          </p>
-        </div>
-      </section>
-
-      {/* Academic Materials */}
-      <section id="materials" className="bg-white px-6 py-16">
-        <div className="max-w-7xl mx-auto">
-          <div className="mb-10">
-            <p className="text-green-700 font-bold text-sm">
-              RESOURCE CENTRE
-            </p>
-            <h2 className="text-3xl font-bold mt-2">
-              Academic Materials
-            </h2>
-            <p className="text-slate-600 mt-2">
-              Find learning resources based on your curriculum.
-            </p>
+      <section className="grid gap-3 md:grid-cols-3">
+        {features.map(({ icon: Icon, title, text }) => (
+          <div key={title} className="card p-5">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand-ink">
+              <Icon size={22} />
+            </span>
+            <h2 className="mt-4 font-bold">{title}</h2>
+            <p className="mt-1 text-sm text-muted">{text}</p>
           </div>
-
-          <div className="grid md:grid-cols-2 gap-7">
-            <div className="border border-slate-200 rounded-2xl p-8 hover:shadow-lg transition">
-              <div className="text-4xl mb-5">📚</div>
-              <h3 className="text-2xl font-bold">Old Curriculum</h3>
-              <p className="text-slate-600 mt-3 leading-relaxed">
-                Access past questions, lecture notes,
-                textbooks and other academic resources
-                for students under the old curriculum.
-              </p>
-              <a
-                href="/materials/old"
-                className="inline-block mt-7 bg-green-900 text-white px-6 py-3 rounded-lg font-semibold"
-              >
-                Explore Materials →
-              </a>
-            </div>
-
-            <div className="border border-slate-200 rounded-2xl p-8 hover:shadow-lg transition">
-              <div className="text-4xl mb-5">🎓</div>
-              <h3 className="text-2xl font-bold">New Curriculum</h3>
-              <p className="text-slate-600 mt-3 leading-relaxed">
-                Explore lecture materials, study guides,
-                past questions and resources for students
-                under the new curriculum.
-              </p>
-              <a
-                href="/materials/new"
-                className="inline-block mt-7 bg-green-900 text-white px-6 py-3 rounded-lg font-semibold"
-              >
-                Explore Materials →
-              </a>
-            </div>
-          </div>
-        </div>
+        ))}
       </section>
 
-      {/* Executives */}
-      <section id="executives" className="max-w-7xl mx-auto px-6 py-16">
-        <div className="bg-green-50 border border-green-100 rounded-2xl p-9">
-          <p className="text-green-700 font-bold text-sm">LEADERSHIP</p>
-          <h2 className="text-3xl font-bold mt-3">
-            Meet the ART Executives
-          </h2>
-          <p className="text-slate-600 mt-4 max-w-2xl leading-relaxed">
-            Get to know the individuals responsible for
-            coordinating the Academic Research Team and
-            supporting academic development.
-          </p>
-          <a
-            href="/executives"
-            className="inline-block mt-6 bg-green-900 text-white px-6 py-3 rounded-lg font-semibold"
-          >
-            Meet the Team →
-          </a>
+      <section className="card flex flex-col items-start gap-4 p-6 sm:flex-row sm:items-center">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
+          <PhoneIcon size={24} />
+        </span>
+        <div className="flex-1">
+          <h2 className="font-bold">Get the NISGS ART app</h2>
+          <p className="text-sm text-muted">Free for Android, and installable on iPhone, Windows and Mac.</p>
         </div>
+        <Link href="/download" className="btn btn-primary">
+          Download
+        </Link>
       </section>
 
-      {/* Spotlight */}
-      <section id="spotlight" className="bg-white px-6 py-16">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-green-700 font-bold text-sm">
-            RECOGNITION & UPDATES
-          </p>
-          <h2 className="text-3xl font-bold mt-3">ART Spotlight</h2>
-          <p className="text-slate-600 mt-4 max-w-xl mx-auto">
-            Celebrating student achievements, outstanding
-            contributions, research and important announcements.
-          </p>
-          <a
-            href="/spotlight"
-            className="inline-block mt-7 border border-green-900 text-green-900 px-7 py-3 rounded-lg font-semibold"
-          >
-            View Spotlight →
-          </a>
-        </div>
-      </section>
+      <Footer />
+    </div>
+  );
+}
 
-      {/* Footer */}
-      <footer className="bg-green-950 text-white px-6 py-10">
-        <div className="max-w-7xl mx-auto text-center">
-          <h2 className="text-xl font-bold">NISGS ART</h2>
-          <p className="text-green-200 text-sm mt-2">
-            Academic Research Team | UNILAG Chapter
-          </p>
-          <div className="flex justify-center gap-6 mt-5">
-            <a
-              href="/download"
-              className="text-green-200 text-sm hover:text-white underline"
-            >
-              Download the App
-            </a>
-            <a
-              href="/privacy"
-              className="text-green-200 text-sm hover:text-white underline"
-            >
-              Privacy Policy
-            </a>
-          </div>
-          <p className="text-green-300 text-xs mt-4">
-            © 2026 NISGS ART. All rights reserved.
-          </p>
-        </div>
-      </footer>
-
-    </main>
+function Footer() {
+  return (
+    <footer className="border-t border-line pt-6 text-center text-sm text-muted">
+      <p className="font-semibold text-fg">NISGS ART · UNILAG Chapter</p>
+      <p className="mt-1">Academic Research Team, Surveying and Geo-informatics</p>
+      <div className="mt-3 flex justify-center gap-5">
+        <Link href="/download" className="hover:text-fg">
+          Get the app
+        </Link>
+        <Link href="/privacy" className="hover:text-fg">
+          Privacy
+        </Link>
+      </div>
+      <p className="mt-3 text-xs">© {new Date().getFullYear()} NISGS ART</p>
+    </footer>
   );
 }

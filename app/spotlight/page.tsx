@@ -1,8 +1,12 @@
-
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- spotlight images come from Supabase URLs of any size */
+
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AppShell, { EmptyState } from "@/components/AppShell";
+import { StarIcon, UsersIcon } from "@/components/icons";
 import { supabase } from "@/lib/supabase";
 
 type Spotlight = {
@@ -15,125 +19,93 @@ type Spotlight = {
 
 export default function SpotlightPage() {
   const router = useRouter();
-
   const [spotlights, setSpotlights] = useState<Spotlight[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
-  const [currentYear, setCurrentYear] = useState("2026");
 
   useEffect(() => {
-    async function checkAccess() {
+    let active = true;
+
+    (async () => {
       const {
         data: { user },
-        error,
+        error: authError,
       } = await supabase.auth.getUser();
 
-      if (error || !user) {
+      if (authError || !user) {
         router.replace("/login");
         return;
       }
 
-      setCurrentYear(String(new Date().getFullYear()));
-      await loadSpotlights();
-    }
+      const { data, error } = await supabase.from("spotlights").select("*").order("created_at", { ascending: false });
 
-    checkAccess();
+      if (!active) return;
+      if (error) setMessage("Couldn't load spotlight posts. Check your connection and try again.");
+      else setSpotlights(data || []);
+      setLoading(false);
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
-  async function loadSpotlights() {
-    const { data, error } = await supabase
-      .from("spotlights")
-      .select("*")
-      .order("created_at", { ascending: false });
+  return (
+    <AppShell
+      title="Spotlight"
+      subtitle="Achievements, research and announcements from the community."
+      actions={
+        <Link href="/executives" className="btn btn-secondary">
+          <UsersIcon size={18} /> Executives
+        </Link>
+      }
+    >
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="skeleton h-80" />
+          ))}
+        </div>
+      ) : message ? (
+        <p className="notice notice-error">{message}</p>
+      ) : spotlights.length === 0 ? (
+        <EmptyState icon={<StarIcon size={26} />} title="No spotlight posts yet">
+          New stories and achievements will appear here.
+        </EmptyState>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {spotlights.map((item) => (
+            <SpotlightCard key={item.id} item={item} />
+          ))}
+        </div>
+      )}
+    </AppShell>
+  );
+}
 
-    if (error) {
-      setMessage("Unable to load spotlight posts.");
-    } else {
-      setSpotlights(data || []);
-    }
-
-    setLoading(false);
-  }
+function SpotlightCard({ item }: { item: Spotlight }) {
+  const [expanded, setExpanded] = useState(false);
+  const long = item.description.length > 220;
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900">
-      <nav className="bg-green-950 text-white px-6 py-5">
-        <div className="max-w-6xl mx-auto flex justify-between items-center">
-          <h1 className="text-xl font-bold">NISGS ART</h1>
-
-          <a href="/" className="hover:text-green-300">
-            Home
-          </a>
-        </div>
-      </nav>
-
-      <section className="bg-green-950 text-white px-6 py-16 text-center">
-        <h1 className="text-4xl font-extrabold">
-          NISGS ART Spotlight
-        </h1>
-
-        <p className="mt-4 text-green-100 max-w-2xl mx-auto">
-          Celebrating achievements, creativity, research,
-          and outstanding contributions within our community.
+    <article className="card overflow-hidden">
+      {item.image_url && (
+        <img src={item.image_url} alt={item.title} loading="lazy" className="aspect-[4/3] w-full bg-surface-2 object-cover" />
+      )}
+      <div className="p-5">
+        <p className="text-xs font-semibold text-muted">
+          {new Date(item.created_at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}
         </p>
-      </section>
-
-      <section className="max-w-6xl mx-auto px-6 py-14">
-        {loading ? (
-          <p className="text-center text-slate-600">
-            Checking access and loading spotlight posts...
-          </p>
-        ) : message ? (
-          <p className="text-center text-red-600">{message}</p>
-        ) : spotlights.length === 0 ? (
-          <div className="bg-white rounded-xl p-10 text-center shadow-sm">
-            <h2 className="text-xl font-bold">
-              No Spotlight Posts Yet
-            </h2>
-
-            <p className="text-slate-600 mt-2">
-              New spotlight stories and achievements will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-8">
-            {spotlights.map((item) => (
-              <article
-                key={item.id}
-                className="bg-white rounded-2xl overflow-hidden shadow-md border border-slate-200"
-              >
-                {item.image_url && (
-                  <img
-                    src={item.image_url}
-                    alt={item.title}
-                    className="w-full h-64 object-cover"
-                  />
-                )}
-
-                <div className="p-6">
-                  <h2 className="text-xl font-bold">
-                    {item.title}
-                  </h2>
-
-                  <p className="text-slate-600 mt-3 whitespace-pre-line">
-                    {item.description}
-                  </p>
-
-                  <p className="text-sm text-slate-400 mt-5">
-                    {new Date(item.created_at).toLocaleDateString()}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
+        <h2 className="mt-1 text-lg font-bold leading-snug">{item.title}</h2>
+        <p className={`mt-2 whitespace-pre-line text-sm text-muted ${long && !expanded ? "line-clamp-4" : ""}`}>
+          {item.description}
+        </p>
+        {long && (
+          <button onClick={() => setExpanded((v) => !v)} className="mt-2 text-sm font-bold text-brand-ink hover:underline">
+            {expanded ? "Show less" : "Read more"}
+          </button>
         )}
-      </section>
-
-      <footer className="bg-green-950 text-white text-center px-6 py-6">
-        <p className="text-sm">
-          © {currentYear} NISGS ART. All rights reserved.
-        </p>
-      </footer>
-    </main>
+      </div>
+    </article>
   );
 }

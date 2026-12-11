@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import AppShell from "@/components/AppShell";
 
 // Public contact for privacy questions and account deletion requests.
 const CONTACT_EMAIL = "nisgsart@gmail.com";
@@ -14,33 +15,23 @@ export const metadata: Metadata = {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-10">
-      <h2 className="text-xl font-bold text-green-950">{title}</h2>
-      <div className="mt-3 space-y-3 text-slate-700 leading-relaxed">{children}</div>
+      <h2 className="text-lg font-bold">{title}</h2>
+      <div className="mt-3 space-y-3 leading-relaxed text-muted [&_strong]:text-fg">{children}</div>
     </section>
   );
 }
 
 export default function PrivacyPolicyPage() {
   const mail = (
-    <a href={`mailto:${CONTACT_EMAIL}`} className="text-green-800 font-semibold underline">
+    <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-brand-ink underline">
       {CONTACT_EMAIL}
     </a>
   );
 
   return (
-    <main className="min-h-screen bg-gray-100">
-      <header className="bg-green-950 text-white px-6 py-10">
-        <div className="max-w-3xl mx-auto">
-          <h1 className="text-3xl font-bold">Privacy Policy</h1>
-          <p className="text-green-200 mt-2">Effective {EFFECTIVE_DATE}</p>
-          <Link href="/" className="inline-block mt-5 text-white hover:underline">
-            ← Back to Home
-          </Link>
-        </div>
-      </header>
-
-      <article className="max-w-3xl mx-auto bg-white px-6 sm:px-10 py-10 my-8 rounded-xl shadow-sm">
-        <p className="text-slate-700 leading-relaxed">
+    <AppShell title="Privacy policy" subtitle={`Effective ${EFFECTIVE_DATE}`} back="/account">
+      <article className="card mx-auto max-w-3xl px-5 py-7 sm:px-10 sm:py-10">
+        <p className="leading-relaxed text-muted">
           This policy explains how the NISGS ART Portal (&quot;the Portal&quot;, &quot;we&quot;,
           &quot;us&quot;) collects, uses and protects your personal information. The Portal is
           run by the Academic Research Team (ART) of the NISGS UNILAG Chapter for students of
@@ -179,6 +170,6 @@ export default function PrivacyPolicyPage() {
           </p>
         </Section>
       </article>
-    </main>
+    </AppShell>
   );
 }

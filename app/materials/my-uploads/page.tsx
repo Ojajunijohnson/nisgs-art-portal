@@ -1,8 +1,10 @@
-
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import AppShell, { EmptyState } from "@/components/AppShell";
+import { UploadIcon } from "@/components/icons";
+import { FileBadge } from "@/components/materials";
 import { supabase } from "@/lib/supabase";
 
 type Material = {
@@ -16,14 +18,31 @@ type Material = {
   uploader_id: string;
 };
 
-export default function MyUploads() {
-  const router = useRouter();
+const STATUS: Record<string, { label: string; className: string; note: string }> = {
+  approved: {
+    label: "Approved",
+    className: "bg-brand-soft text-brand-ink",
+    note: "Published. Other students can see this file.",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-danger-soft text-danger",
+    note: "Not published. Contact an administrator if you need to know why.",
+  },
+  pending: {
+    label: "Pending review",
+    className: "bg-warning-soft text-warning",
+    note: "Waiting for an admin to review it. You can still edit or delete it.",
+  },
+};
 
+export default function MyUploads() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
   const [message, setMessage] = useState("");
-  const [loggingOut, setLoggingOut] = useState(false);
+  const [isError, setIsError] = useState(false);
 
   const [editing, setEditing] = useState<Material | null>(null);
   const [title, setTitle] = useState("");
@@ -33,52 +52,50 @@ export default function MyUploads() {
   const [newFile, setNewFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
-  async function loadMaterials() {
-    setLoading(true);
+  useEffect(() => {
+    let active = true;
 
-    const { data: userData } = await supabase.auth.getUser();
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
 
-    if (!userData.user) {
-      setMessage("Please log in to view your uploads.");
+      if (!active) return;
+
+      if (!userData.user) {
+        window.location.replace("/login");
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("materials")
+        .select("*")
+        .eq("uploader_id", userData.user.id)
+        .order("created_at", { ascending: false });
+
+      if (!active) return;
+
+      setUserId(userData.user.id);
+      if (error) {
+        setIsError(true);
+        setMessage("Couldn't load your uploads. Please try again.");
+      } else {
+        setMaterials((data || []) as Material[]);
+      }
       setLoading(false);
-      return;
-    }
+    })();
 
-    setUserId(userData.user.id);
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
-    const { data, error } = await supabase
-      .from("materials")
-      .select("*")
-      .eq("uploader_id", userData.user.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setMaterials((data || []) as Material[]);
-    }
-
-    setLoading(false);
+  function reload() {
+    setLoading(true);
+    setReloadKey((k) => k + 1);
   }
 
-  useEffect(() => {
-    loadMaterials();
-  }, []);
-
-  async function handleLogout() {
-    setLoggingOut(true);
-    setMessage("");
-
-    const { error } = await supabase.auth.signOut();
-
-    if (error) {
-      setMessage("Unable to log out. Please try again.");
-      setLoggingOut(false);
-      return;
-    }
-
-    router.replace("/login");
-    router.refresh();
+  function say(text: string, error = false) {
+    setMessage(text);
+    setIsError(error);
   }
 
   function startEditing(material: Material) {
@@ -89,11 +106,11 @@ export default function MyUploads() {
     setCurriculum(material.curriculum);
     setNewFile(null);
     setMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function saveChanges(e: React.FormEvent) {
     e.preventDefault();
-
     if (!editing || !userId) return;
 
     setSaving(true);
@@ -104,13 +121,10 @@ export default function MyUploads() {
 
     if (newFile) {
       const newPath = `${userId}/${Date.now()}-${newFile.name}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("materials")
-        .upload(newPath, newFile);
+      const { error: uploadError } = await supabase.storage.from("materials").upload(newPath, newFile);
 
       if (uploadError) {
-        setMessage(uploadError.message);
+        say(uploadError.message, true);
         setSaving(false);
         return;
       }
@@ -121,67 +135,39 @@ export default function MyUploads() {
 
     const { error } = await supabase
       .from("materials")
-      .update({
-        title,
-        course_code: courseCode,
-        description,
-        curriculum,
-        file_path: updatedFilePath,
-      })
+      .update({ title, course_code: courseCode, description, curriculum, file_path: updatedFilePath })
       .eq("id", editing.id)
       .eq("uploader_id", userId)
       .eq("status", "pending");
 
     if (error) {
-      if (uploadedNewFile) {
-        await supabase.storage
-          .from("materials")
-          .remove([updatedFilePath]);
-      }
-
-      setMessage(error.message);
+      if (uploadedNewFile) await supabase.storage.from("materials").remove([updatedFilePath]);
+      say(error.message, true);
       setSaving(false);
       return;
     }
 
+    let note = "Your upload has been updated.";
     if (uploadedNewFile) {
-      const { error: removeError } = await supabase.storage
-        .from("materials")
-        .remove([editing.file_path]);
-
-      if (removeError) {
-        setMessage(
-          "Details updated, but the old file could not be removed."
-        );
-      }
+      const { error: removeError } = await supabase.storage.from("materials").remove([editing.file_path]);
+      if (removeError) note = "Details updated, but the old file could not be removed.";
     }
 
     setEditing(null);
     setNewFile(null);
-
-    if (!message) {
-      setMessage("Your submission has been updated successfully.");
-    }
-
-    await loadMaterials();
     setSaving(false);
+    say(note);
+    reload();
   }
 
   async function deleteMaterial(material: Material) {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${material.title}"?`
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm(`Delete "${material.title}"? This can't be undone.`)) return;
 
     setMessage("");
 
-    const { error: fileError } = await supabase.storage
-      .from("materials")
-      .remove([material.file_path]);
-
+    const { error: fileError } = await supabase.storage.from("materials").remove([material.file_path]);
     if (fileError) {
-      setMessage(fileError.message);
+      say(fileError.message, true);
       return;
     }
 
@@ -193,255 +179,152 @@ export default function MyUploads() {
       .eq("status", "pending");
 
     if (error) {
-      setMessage(error.message);
+      say(error.message, true);
       return;
     }
 
-    setMessage("Submission deleted successfully.");
-    await loadMaterials();
+    say("Upload deleted.");
+    reload();
   }
 
-  function statusStyle(status: string) {
-    if (status === "approved") {
-      return "bg-green-100 text-green-800";
-    }
-
-    if (status === "rejected") {
-      return "bg-red-100 text-red-800";
-    }
-
-    return "bg-yellow-100 text-yellow-800";
-  }
+  const counts = {
+    total: materials.length,
+    pending: materials.filter((m) => m.status === "pending").length,
+    approved: materials.filter((m) => m.status === "approved").length,
+  };
 
   return (
-    <main className="min-h-screen bg-gray-100">
+    <AppShell
+      title="My uploads"
+      subtitle="Track the files you've shared and their review status."
+      back="/materials"
+      actions={
+        <Link href="/materials/upload" className="btn btn-primary">
+          <UploadIcon size={18} /> Upload
+        </Link>
+      }
+    >
+      {message && (
+        <p role="status" className={`notice mb-5 ${isError ? "notice-error" : "notice-success"}`}>
+          {message}
+        </p>
+      )}
 
-      <header className="bg-green-950 text-white p-6">
-        <div className="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-4">
+      {editing && (
+        <form onSubmit={saveChanges} className="card mb-6 space-y-4 p-5 sm:p-6">
+          <h2 className="text-lg font-bold">Edit upload</h2>
+
           <div>
-            <h1 className="text-2xl font-bold">
-              My Uploaded Materials
-            </h1>
-
-            <p className="text-green-200 mt-2">
-              Track and manage your academic material submissions.
-            </p>
+            <label htmlFor="edit-title" className="field-label">Title</label>
+            <input id="edit-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required className="input" />
           </div>
 
-          <div className="flex gap-3">
-            <a
-              href="/account"
-              className="border border-green-300 text-white px-5 py-3 rounded-lg font-bold"
-            >
-              My Account
-            </a>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="edit-code" className="field-label">Course code</label>
+              <input id="edit-code" type="text" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} required className="input" />
+            </div>
+            <div>
+              <label htmlFor="edit-curriculum" className="field-label">Curriculum</label>
+              <select id="edit-curriculum" value={curriculum} onChange={(e) => setCurriculum(e.target.value)} className="input">
+                <option>Old Curriculum</option>
+                <option>New Curriculum</option>
+              </select>
+            </div>
+          </div>
 
-            <button
-              onClick={handleLogout}
-              disabled={loggingOut}
-              className="bg-red-600 hover:bg-red-700 text-white px-5 py-3 rounded-lg font-bold disabled:opacity-50"
-            >
-              {loggingOut ? "Logging Out..." : "Logout"}
+          <div>
+            <label htmlFor="edit-description" className="field-label">Description</label>
+            <textarea id="edit-description" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="input" />
+          </div>
+
+          <div>
+            <label htmlFor="edit-file" className="field-label">Replace file (optional)</label>
+            <input
+              id="edit-file"
+              type="file"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+              onChange={(e) => setNewFile(e.target.files?.[0] || null)}
+              className="input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:font-semibold file:text-brand-ink"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <button type="submit" disabled={saving} className="btn btn-primary">
+              {saving ? "Saving..." : "Save changes"}
+            </button>
+            <button type="button" onClick={() => setEditing(null)} className="btn btn-secondary">
+              Cancel
             </button>
           </div>
+        </form>
+      )}
+
+      <div className="mb-6 grid grid-cols-3 gap-3">
+        {[
+          { label: "Total", value: counts.total, className: "" },
+          { label: "Pending", value: counts.pending, className: "text-warning" },
+          { label: "Approved", value: counts.approved, className: "text-brand-ink" },
+        ].map((stat) => (
+          <div key={stat.label} className="card p-4">
+            <p className="text-xs font-semibold text-muted sm:text-sm">{stat.label}</p>
+            <p className={`mt-1 text-2xl font-extrabold sm:text-3xl ${stat.className}`}>{loading ? "–" : stat.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="skeleton h-28" />
+          ))}
         </div>
-      </header>
-
-      <section className="max-w-6xl mx-auto p-6">
-
-        {message && (
-          <p className="bg-white p-4 rounded-lg mb-5 text-gray-800">
-            {message}
-          </p>
-        )}
-
-        {/* EDIT FORM */}
-        {editing && (
-          <form
-            onSubmit={saveChanges}
-            className="bg-white p-6 rounded-xl shadow mb-8 space-y-4"
-          >
-            <h2 className="text-xl font-bold text-gray-900">
-              Edit Submission
-            </h2>
-
-            <input
-              type="text"
-              placeholder="Material Title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-              className="w-full border p-3 rounded-lg text-gray-900"
-            />
-
-            <input
-              type="text"
-              placeholder="Course Code"
-              value={courseCode}
-              onChange={(e) => setCourseCode(e.target.value)}
-              required
-              className="w-full border p-3 rounded-lg text-gray-900"
-            />
-
-            <textarea
-              placeholder="Material Description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full border p-3 rounded-lg text-gray-900"
-            />
-
-            <select
-              value={curriculum}
-              onChange={(e) => setCurriculum(e.target.value)}
-              className="w-full border p-3 rounded-lg text-gray-900"
-            >
-              <option>Old Curriculum</option>
-              <option>New Curriculum</option>
-            </select>
-
-            <div>
-              <label className="block font-semibold text-gray-800 mb-2">
-                Replace File (Optional)
-              </label>
-
-              <input
-                type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                onChange={(e) =>
-                  setNewFile(e.target.files?.[0] || null)
-                }
-                className="w-full border p-3 rounded-lg text-gray-900"
-              />
-            </div>
-
-            <div className="flex gap-3 flex-wrap">
-              <button
-                type="submit"
-                disabled={saving}
-                className="bg-green-800 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save Changes"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="bg-gray-500 text-white px-6 py-3 rounded-lg"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* UPLOAD SUMMARY */}
-        <div className="grid md:grid-cols-3 gap-4 mb-8">
-          <div className="bg-white p-5 rounded-xl shadow">
-            <p className="text-gray-600">Total Submissions</p>
-            <h2 className="text-3xl font-bold text-gray-900">
-              {materials.length}
-            </h2>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl shadow">
-            <p className="text-gray-600">Pending</p>
-            <h2 className="text-3xl font-bold text-yellow-600">
-              {materials.filter((m) => m.status === "pending").length}
-            </h2>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl shadow">
-            <p className="text-gray-600">Approved</p>
-            <h2 className="text-3xl font-bold text-green-700">
-              {materials.filter((m) => m.status === "approved").length}
-            </h2>
-          </div>
-        </div>
-
-        {/* MATERIAL LIST */}
-        <div className="bg-white p-6 rounded-xl shadow">
-          <h2 className="text-xl font-bold text-gray-900 mb-5">
-            My Submissions
-          </h2>
-
-          {loading ? (
-            <p className="text-gray-600">Loading your submissions...</p>
-          ) : materials.length === 0 ? (
-            <p className="text-gray-600">
-              You have not uploaded any materials yet.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {materials.map((material) => (
-                <div
-                  key={material.id}
-                  className="border p-5 rounded-xl"
-                >
-                  <div className="flex justify-between items-start gap-4 flex-wrap">
-                    <div>
-                      <h3 className="font-bold text-lg text-gray-900">
-                        {material.title}
-                      </h3>
-
-                      <p className="text-gray-600 text-sm mt-1">
-                        {material.course_code} • {material.curriculum}
-                      </p>
-
-                      <p className="text-gray-600 mt-2">
-                        {material.description}
-                      </p>
+      ) : materials.length === 0 ? (
+        <EmptyState icon={<UploadIcon size={26} />} title="No uploads yet">
+          Files you share will show up here with their review status.{" "}
+          <Link href="/materials/upload" className="font-semibold text-brand-ink underline">
+            Upload your first file
+          </Link>
+        </EmptyState>
+      ) : (
+        <div className="space-y-3">
+          {materials.map((material) => {
+            const status = STATUS[material.status] ?? STATUS.pending;
+            return (
+              <div key={material.id} className="card p-4 sm:p-5">
+                <div className="flex items-start gap-3.5">
+                  <FileBadge path={material.file_path} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="font-bold leading-snug">{material.title}</h3>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.className}`}>{status.label}</span>
                     </div>
-
-                    <span
-                      className={`px-3 py-1 rounded-full text-sm font-semibold ${statusStyle(material.status)}`}
-                    >
-                      {material.status.toUpperCase()}
-                    </span>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {material.course_code} · {material.curriculum}
+                    </p>
+                    {material.description && <p className="mt-2 text-sm text-muted">{material.description}</p>}
+                    <p className="mt-2 text-xs text-muted">{status.note}</p>
                   </div>
-
-                  {material.status === "pending" && (
-                    <div className="flex gap-3 mt-5 flex-wrap">
-                      <button
-                        onClick={() => startEditing(material)}
-                        className="bg-green-800 text-white px-4 py-2 rounded-lg"
-                      >
-                        Edit
-                      </button>
-
-                      <button
-                        onClick={() => deleteMaterial(material)}
-                        className="bg-red-600 text-white px-4 py-2 rounded-lg"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  )}
-
-                  {material.status === "approved" && (
-                    <p className="text-green-700 text-sm mt-4">
-                      This material is published and available to students.
-                    </p>
-                  )}
-
-                  {material.status === "rejected" && (
-                    <p className="text-red-700 text-sm mt-4">
-                      This submission was rejected. Please contact an administrator if you need clarification.
-                    </p>
-                  )}
                 </div>
-              ))}
-            </div>
-          )}
+
+                {material.status === "pending" && (
+                  <div className="mt-4 flex gap-2">
+                    <button onClick={() => startEditing(material)} className="btn btn-secondary px-4 py-2">
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => deleteMaterial(material)}
+                      className="btn px-4 py-2 text-danger hover:bg-danger-soft"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-
-        <a
-          href="/materials"
-          className="inline-block mt-8 text-green-900 font-semibold hover:underline"
-        >
-          ← Back to Academic Materials
-        </a>
-
-      </section>
-    </main>
+      )}
+    </AppShell>
   );
 }
