@@ -53,7 +53,7 @@ export default function LoginPage() {
 
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
-      .select("role, verification_status")
+      .select("role")
       .eq("id", user.id)
       .single();
 
@@ -63,18 +63,6 @@ export default function LoginPage() {
         "Your student profile could not be found. Please contact the administrator."
       );
       await supabase.auth.signOut();
-      return;
-    }
-
-    if (
-      profile.verification_status !== "verified" &&
-      profile.role !== "admin"
-    ) {
-      await supabase.auth.signOut();
-      setIsError(true);
-      setMessage(
-        "Your registration is awaiting administrator verification. Please try again after approval."
-      );
       return;
     }
 
