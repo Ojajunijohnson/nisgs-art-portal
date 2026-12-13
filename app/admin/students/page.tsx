@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/fetchAll";
 
 type Student = {
   id: string;
@@ -20,11 +21,15 @@ export default function StudentVerification() {
   async function loadStudents() {
     setLoading(true);
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, full_name, matric_number, academic_level, verification_status")
-      .eq("role", "student")
-      .order("full_name");
+    const { data, error } = await fetchAllRows<Student>((from, to) =>
+      supabase
+        .from("profiles")
+        .select("id, full_name, matric_number, academic_level, verification_status")
+        .eq("role", "student")
+        .order("full_name")
+        .order("id")
+        .range(from, to)
+    );
 
     if (error) {
       setMessage(error.message);

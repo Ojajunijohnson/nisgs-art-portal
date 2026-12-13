@@ -1,6 +1,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { fetchAllRows } from "@/lib/fetchAll";
 
 function getClients() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -75,12 +76,17 @@ export async function GET(request: Request) {
       );
     }
 
-    const { data, error } = await result.adminClient
-      .from("profiles")
-      .select(
-        "id, full_name, matric_number, academic_level, role, verification_status"
-      )
-      .order("full_name", { ascending: true });
+    const { adminClient } = result;
+    const { data, error } = await fetchAllRows((from, to) =>
+      adminClient
+        .from("profiles")
+        .select(
+          "id, full_name, matric_number, academic_level, role, verification_status"
+        )
+        .order("full_name", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
 
     if (error) {
       console.error("Manage Admins GET error:", error);

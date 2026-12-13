@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/fetchAll";
 
 type Course = {
   id: string;
@@ -244,14 +245,18 @@ export default function ImportFromDrive() {
       const key = apiKey.trim();
 
       // Existing course folders and already-imported Drive files
-      const { data: existingCourses, error: cErr } = await supabase
-        .from("courses")
-        .select("id, course_code, course_name, academic_year, curriculum, semester");
+      const { data: existingCourses, error: cErr } = await fetchAllRows((from, to) =>
+        supabase
+          .from("courses")
+          .select("id, course_code, course_name, academic_year, curriculum, semester")
+          .order("id")
+          .range(from, to)
+      );
       if (cErr) throw cErr;
 
-      const { data: existingMaterials, error: mErr } = await supabase
-        .from("materials")
-        .select("file_path");
+      const { data: existingMaterials, error: mErr } = await fetchAllRows((from, to) =>
+        supabase.from("materials").select("file_path").order("id").range(from, to)
+      );
       if (mErr) throw mErr;
 
       const importedIds = new Set<string>();

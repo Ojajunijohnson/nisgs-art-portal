@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { fetchAllRows } from "@/lib/fetchAll";
 
 type Course = {
   id: string;
@@ -66,10 +67,14 @@ export default function ManageMaterials() {
   }
 
   async function loadMaterials() {
-    const { data, error } = await supabase
-      .from("materials")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const { data, error } = await fetchAllRows<Material>((from, to) =>
+      supabase
+        .from("materials")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    );
 
     if (error) {
       setMessageType("error");
