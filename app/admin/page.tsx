@@ -101,22 +101,6 @@ export default function AdminDashboard() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
 
-          {/* Student Verification */}
-          <div className="bg-white p-6 rounded-xl shadow">
-            <h3 className="text-lg font-bold text-green-950">
-              Student Verification
-            </h3>
-            <p className="text-gray-600 mt-2">
-              Review and approve student registrations.
-            </p>
-            <button
-              onClick={() => router.push("/admin/students")}
-              className="mt-5 bg-green-900 text-white px-4 py-2 rounded-lg"
-            >
-              Manage Students
-            </button>
-          </div>
-
           {/* Academic Materials */}
           <div className="bg-white p-6 rounded-xl shadow">
             <h3 className="text-lg font-bold text-green-950">
