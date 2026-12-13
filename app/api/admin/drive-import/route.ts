@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { deleteObjects, putObject } from "@/lib/b2";
+
+const USE_B2 = process.env.NEXT_PUBLIC_FILE_STORAGE === "b2";
 
 // Server-side import of ONE Google Drive file into the portal.
 // The server (not the admin's browser) downloads the file from Drive,
@@ -112,11 +115,22 @@ export async function POST(request: Request) {
     const filePath = `${user.id}/drive-import/${body.driveId}__${safeFileName(fileName)}`;
     const contentType = exp ? exp.mime : body.mimeType || "application/octet-stream";
 
-    const { error: upErr } = await adminClient.storage
-      .from("materials")
-      .upload(filePath, buffer, { upsert: true, contentType });
-    if (upErr) {
-      return NextResponse.json({ error: "Storage: " + upErr.message, retry: true }, { status: 500 });
+    if (USE_B2) {
+      try {
+        await putObject(filePath, buffer, contentType);
+      } catch (e) {
+        return NextResponse.json(
+          { error: "Storage: " + (e instanceof Error ? e.message : "upload failed"), retry: true },
+          { status: 500 }
+        );
+      }
+    } else {
+      const { error: upErr } = await adminClient.storage
+        .from("materials")
+        .upload(filePath, buffer, { upsert: true, contentType });
+      if (upErr) {
+        return NextResponse.json({ error: "Storage: " + upErr.message, retry: true }, { status: 500 });
+      }
     }
 
     // 5. Publish under its course
@@ -131,7 +145,8 @@ export async function POST(request: Request) {
       status: "approved",
     });
     if (insErr) {
-      await adminClient.storage.from("materials").remove([filePath]);
+      if (USE_B2) await deleteObjects([filePath]).catch(() => {});
+      else await adminClient.storage.from("materials").remove([filePath]);
       return NextResponse.json({ error: "Database: " + insErr.message, retry: true }, { status: 500 });
     }
 

@@ -1,0 +1,68 @@
+import { AwsClient } from "aws4fetch";
+
+// Backblaze B2 (S3-compatible) access for the "materials" files. Import this
+// ONLY from server code (app/api routes): it uses the B2 keys, which must never
+// reach the browser. (They aren't NEXT_PUBLIC_, so a browser build would fail
+// to read them rather than leak them.)
+//
+// Needs B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET and B2_ENDPOINT
+// (e.g. s3.eu-central-003.backblazeb2.com) in the environment.
+
+function config() {
+  const keyId = process.env.B2_KEY_ID;
+  const appKey = process.env.B2_APPLICATION_KEY;
+  const bucket = process.env.B2_BUCKET;
+  const endpoint = process.env.B2_ENDPOINT?.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!keyId || !appKey || !bucket || !endpoint) {
+    throw new Error("Backblaze settings are missing on the server.");
+  }
+  // The region is the part after "s3." in the endpoint, e.g. eu-central-003
+  const region = endpoint.split(".")[1] || "us-east-1";
+  const client = new AwsClient({ accessKeyId: keyId, secretAccessKey: appKey, service: "s3", region });
+  return { client, bucket, endpoint };
+}
+
+function objectUrl(endpoint: string, bucket: string, key: string) {
+  const encodedKey = key.split("/").map(encodeURIComponent).join("/");
+  return new URL(`https://${endpoint}/${bucket}/${encodedKey}`);
+}
+
+/** A link that lets whoever has it read (GET) or write (PUT) one file, for `seconds`. */
+export async function presignedUrl(key: string, method: "GET" | "PUT", seconds: number) {
+  const { client, bucket, endpoint } = config();
+  const url = objectUrl(endpoint, bucket, key);
+  url.searchParams.set("X-Amz-Expires", String(seconds));
+  const signed = await client.sign(new Request(url, { method }), { aws: { signQuery: true } });
+  return signed.url;
+}
+
+/** Whether a file is in B2 (files not copied yet still live in Supabase). */
+export async function objectExists(key: string) {
+  const { client, bucket, endpoint } = config();
+  const res = await client.fetch(objectUrl(endpoint, bucket, key).toString(), { method: "HEAD" });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Backblaze check failed (${res.status})`);
+  return true;
+}
+
+/** Uploads a file from the server (used by the Google Drive import). */
+export async function putObject(key: string, body: ArrayBuffer | Uint8Array, contentType: string) {
+  const { client, bucket, endpoint } = config();
+  const res = await client.fetch(objectUrl(endpoint, bucket, key).toString(), {
+    method: "PUT",
+    body: body as BodyInit,
+    headers: { "Content-Type": contentType },
+  });
+  if (!res.ok) throw new Error(`Backblaze upload failed (${res.status}): ${await res.text()}`);
+}
+
+/** Deletes files. Missing files count as deleted. Returns the keys that failed. */
+export async function deleteObjects(keys: string[]) {
+  const { client, bucket, endpoint } = config();
+  const failed: string[] = [];
+  for (const key of keys) {
+    const res = await client.fetch(objectUrl(endpoint, bucket, key).toString(), { method: "DELETE" });
+    if (!res.ok && res.status !== 404) failed.push(key);
+  }
+  return failed;
+}

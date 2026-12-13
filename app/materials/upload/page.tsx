@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { CheckIcon, UploadIcon } from "@/components/icons";
 import { supabase } from "@/lib/supabase";
+import { removeMaterialFiles, uploadMaterialFile } from "@/lib/fileStorage";
 
 type Course = {
   id: string;
@@ -116,11 +117,9 @@ export default function UploadMaterial() {
 
       const filePath = `${user.id}/${Date.now()}-${file.name}`;
 
-      const { error: storageError } = await supabase.storage
-        .from("materials")
-        .upload(filePath, file);
+      const { error: storageError } = await uploadMaterialFile(filePath, file);
 
-      if (storageError) throw storageError;
+      if (storageError) throw new Error(storageError);
 
       const { error: databaseError } = await supabase
         .from("materials")
@@ -136,7 +135,7 @@ export default function UploadMaterial() {
         });
 
       if (databaseError) {
-        await supabase.storage.from("materials").remove([filePath]);
+        await removeMaterialFiles([filePath]);
         throw databaseError;
       }
 

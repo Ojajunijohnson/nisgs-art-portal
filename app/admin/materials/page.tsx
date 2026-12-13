@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAll";
+import { materialFileUrl, removeMaterialFiles, uploadMaterialFile } from "@/lib/fileStorage";
 
 type Course = {
   id: string;
@@ -151,12 +152,10 @@ export default function ManageMaterials() {
 
       const filePath = `${user.id}/${Date.now()}-${file.name}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("materials")
-        .upload(filePath, file);
+      const { error: uploadError } = await uploadMaterialFile(filePath, file);
 
       if (uploadError) {
-        throw uploadError;
+        throw new Error(uploadError);
       }
 
       const { error: insertError } = await supabase
@@ -173,7 +172,7 @@ export default function ManageMaterials() {
         });
 
       if (insertError) {
-        await supabase.storage.from("materials").remove([filePath]);
+        await removeMaterialFiles([filePath]);
         throw insertError;
       }
 
@@ -233,17 +232,15 @@ export default function ManageMaterials() {
   }
 
   async function openMaterialFile(material: Material) {
-    const { data, error } = await supabase.storage
-      .from("materials")
-      .createSignedUrl(material.file_path, 3600);
+    const { data: url, error } = await materialFileUrl(material.file_path);
 
-    if (error || !data?.signedUrl) {
+    if (error || !url) {
       setMessageType("error");
-      setMessage(error?.message || "Unable to open this material.");
+      setMessage(error || "Unable to open this material.");
       return;
     }
 
-    window.open(data.signedUrl, "_blank");
+    window.open(url, "_blank");
   }
 
   async function deleteMaterial(material: Material) {
@@ -253,13 +250,11 @@ export default function ManageMaterials() {
 
     if (!confirmed) return;
 
-    const { error: fileError } = await supabase.storage
-      .from("materials")
-      .remove([material.file_path]);
+    const { error: fileError } = await removeMaterialFiles([material.file_path]);
 
     if (fileError) {
       setMessageType("error");
-      setMessage(fileError.message);
+      setMessage(fileError);
       return;
     }
 

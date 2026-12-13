@@ -6,6 +6,7 @@ import AppShell, { EmptyState } from "@/components/AppShell";
 import { UploadIcon } from "@/components/icons";
 import { FileBadge } from "@/components/materials";
 import { supabase } from "@/lib/supabase";
+import { removeMaterialFiles, uploadMaterialFile } from "@/lib/fileStorage";
 
 type Material = {
   id: number;
@@ -121,10 +122,10 @@ export default function MyUploads() {
 
     if (newFile) {
       const newPath = `${userId}/${Date.now()}-${newFile.name}`;
-      const { error: uploadError } = await supabase.storage.from("materials").upload(newPath, newFile);
+      const { error: uploadError } = await uploadMaterialFile(newPath, newFile);
 
       if (uploadError) {
-        say(uploadError.message, true);
+        say(uploadError, true);
         setSaving(false);
         return;
       }
@@ -141,7 +142,7 @@ export default function MyUploads() {
       .eq("status", "pending");
 
     if (error) {
-      if (uploadedNewFile) await supabase.storage.from("materials").remove([updatedFilePath]);
+      if (uploadedNewFile) await removeMaterialFiles([updatedFilePath]);
       say(error.message, true);
       setSaving(false);
       return;
@@ -149,7 +150,7 @@ export default function MyUploads() {
 
     let note = "Your upload has been updated.";
     if (uploadedNewFile) {
-      const { error: removeError } = await supabase.storage.from("materials").remove([editing.file_path]);
+      const { error: removeError } = await removeMaterialFiles([editing.file_path]);
       if (removeError) note = "Details updated, but the old file could not be removed.";
     }
 
@@ -165,9 +166,9 @@ export default function MyUploads() {
 
     setMessage("");
 
-    const { error: fileError } = await supabase.storage.from("materials").remove([material.file_path]);
+    const { error: fileError } = await removeMaterialFiles([material.file_path]);
     if (fileError) {
-      say(fileError.message, true);
+      say(fileError, true);
       return;
     }
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { materialFileUrl } from "@/lib/fileStorage";
 
 export const CURRICULA = {
   new: { name: "New Curriculum", href: "/materials/new" },
@@ -139,11 +140,11 @@ export function useRecentFiles() {
 
 /** Opens a material in a new tab through a short-lived signed link. Returns an error message, or null. */
 export async function openMaterialFile(filePath: string): Promise<string | null> {
-  const { data, error } = await supabase.storage.from("materials").createSignedUrl(filePath, 3600);
-  if (error || !data?.signedUrl) {
+  const { data: url, error } = await materialFileUrl(filePath);
+  if (error || !url) {
     return "This file couldn't be opened. It may have been removed. Please try again.";
   }
-  window.open(data.signedUrl, "_blank", "noopener");
+  window.open(url, "_blank", "noopener");
   return null;
 }
 
