@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -69,7 +70,7 @@ export default function AdminDashboard() {
 
   return (
     <main className="min-h-screen bg-gray-100">
-      <header className="bg-green-950 text-white px-8 py-6 flex justify-between items-center">
+      <header className="bg-green-950 text-white px-8 py-6 flex flex-wrap gap-4 justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold">NISGS ART</h1>
           <p className="text-green-200 text-sm">
@@ -77,13 +78,22 @@ export default function AdminDashboard() {
           </p>
         </div>
 
-        <button
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="bg-white text-green-950 px-5 py-2 rounded-lg font-semibold hover:bg-green-100 disabled:opacity-50"
-        >
-          {loggingOut ? "Logging out..." : "Logout"}
-        </button>
+        <div className="flex items-center gap-3">
+          {/* Admins land here after sign-in; this takes them to the student side */}
+          <Link
+            href="/"
+            className="border border-white/60 text-white px-5 py-2 rounded-lg font-semibold hover:bg-white/10"
+          >
+            Open portal
+          </Link>
+          <button
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="bg-white text-green-950 px-5 py-2 rounded-lg font-semibold hover:bg-green-100 disabled:opacity-50"
+          >
+            {loggingOut ? "Logging out..." : "Logout"}
+          </button>
+        </div>
       </header>
 
       <section className="max-w-7xl mx-auto p-8">
