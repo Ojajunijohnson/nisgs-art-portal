@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAll";
 import { materialFileUrl, removeMaterialFiles, uploadMaterialFile } from "@/lib/fileStorage";
@@ -42,6 +43,7 @@ type Material = {
 };
 
 export default function ManageMaterials() {
+  const router = useRouter();
   const [materials, setMaterials] = useState<Material[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
 
@@ -62,6 +64,7 @@ export default function ManageMaterials() {
   const [tab, setTab] = useState<"pending" | "approved" | "rejected" | null>(null);
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
+  const [materialsLoading, setMaterialsLoading] = useState(true);
 
   async function loadCourses() {
     setCoursesLoading(true);
@@ -103,9 +106,35 @@ export default function ManageMaterials() {
   }
 
   useEffect(() => {
-    loadCourses();
-    loadMaterials();
-  }, []);
+    // Wait until the sign-in has loaded and is confirmed as an admin before
+    // asking for materials; otherwise the list comes back empty.
+    async function init() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      if (profile?.role !== "admin") {
+        router.replace("/");
+        return;
+      }
+
+      await Promise.all([loadCourses(), loadMaterials()]);
+      setMaterialsLoading(false);
+    }
+
+    init();
+  }, [router]);
 
   const availableCourses = courses.filter(
     (course) =>
@@ -361,7 +390,7 @@ export default function ManageMaterials() {
                         waiting ? "bg-amber-400 text-amber-950" : "bg-surface-2"
                       }`}
                     >
-                      {t.items.length.toLocaleString()}
+                      {materialsLoading ? "–" : t.items.length.toLocaleString()}
                     </span>
                   </button>
                 );
@@ -389,7 +418,13 @@ export default function ManageMaterials() {
               </p>
             )}
 
-            {shownItems.length === 0 ? (
+            {materialsLoading ? (
+              <div className="space-y-3" aria-label="Loading materials">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton h-28" />
+                ))}
+              </div>
+            ) : shownItems.length === 0 ? (
               <EmptyState icon={<BookIcon size={28} />} title={query ? "No materials match your search." : `No ${tabs.find((t) => t.key === activeTab)!.label.toLowerCase()} materials.`}>
                 {activeTab === "pending" && !query ? "New student uploads will show up here." : null}
               </EmptyState>
