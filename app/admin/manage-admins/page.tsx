@@ -72,7 +72,14 @@ export default function ManageAdmins() {
   }, [router]);
 
   useEffect(() => {
-    loadUsers();
+    // Let the saved sign-in load first, then fetch the list.
+    let active = true;
+    supabase.auth.getSession().then(() => {
+      if (active) loadUsers();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadUsers]);
 
   async function changeRole(

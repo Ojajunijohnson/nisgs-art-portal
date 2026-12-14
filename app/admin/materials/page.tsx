@@ -143,9 +143,6 @@ export default function ManageMaterials() {
       course.semester === semester
   );
 
-  useEffect(() => {
-    setCourseId("");
-  }, [curriculum, academicYear, semester]);
 
   function getCourse(material: Material) {
     return courses.find((course) => course.id === material.course_id);
@@ -556,7 +553,10 @@ export default function ManageMaterials() {
               <select
                 id="material-curriculum"
                 value={curriculum}
-                onChange={(e) => setCurriculum(e.target.value)}
+                onChange={(e) => {
+                  setCurriculum(e.target.value);
+                  setCourseId("");
+                }}
                 className="input"
               >
                 <option value="Old Curriculum">Old Curriculum</option>
@@ -570,7 +570,10 @@ export default function ManageMaterials() {
                 <select
                   id="material-year"
                   value={academicYear}
-                  onChange={(e) => setAcademicYear(e.target.value)}
+                  onChange={(e) => {
+                    setAcademicYear(e.target.value);
+                    setCourseId("");
+                  }}
                   className="input"
                 >
                   {[1, 2, 3, 4, 5].map((year) => (
@@ -586,7 +589,10 @@ export default function ManageMaterials() {
                 <select
                   id="material-semester"
                   value={semester}
-                  onChange={(e) => setSemester(e.target.value)}
+                  onChange={(e) => {
+                    setSemester(e.target.value);
+                    setCourseId("");
+                  }}
                   className="input"
                 >
                   <option value="First Semester">First</option>

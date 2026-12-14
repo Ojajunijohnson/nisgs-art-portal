@@ -22,12 +22,14 @@ export default function ManageSpotlight() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function loadSpotlights() {
-    const { data, error } = await supabase
+  function fetchSpotlights() {
+    return supabase
       .from("spotlights")
       .select("*")
       .order("created_at", { ascending: false });
+  }
 
+  function showSpotlights({ data, error }: Awaited<ReturnType<typeof fetchSpotlights>>) {
     if (error) {
       setMessage("Unable to load spotlights: " + error.message);
       return;
@@ -36,8 +38,19 @@ export default function ManageSpotlight() {
     setItems(data || []);
   }
 
+  async function loadSpotlights() {
+    showSpotlights(await fetchSpotlights());
+  }
+
   useEffect(() => {
-    loadSpotlights();
+    let active = true;
+    fetchSpotlights().then((result) => {
+      if (active) showSpotlights(result);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handleImageChange(
