@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!supabaseUrl || !anonKey || !serviceKey) return fail("Server settings are missing.", 500);
+    if (!supabaseUrl || !anonKey) return fail("Server settings are missing.", 500);
 
     const authHeader = request.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) return fail("Please log in again.", 401);
@@ -36,12 +36,33 @@ export async function POST(request: Request) {
       ...opts,
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
-    const adminClient = createClient(supabaseUrl, serviceKey, opts);
-
     const {
       data: { user },
     } = await userClient.auth.getUser(token);
     if (!user) return fail("Please log in again.", 401);
+
+    const body = (await request.json()) as Body;
+
+    // Opening a file needs only the user's own access: the database shows a
+    // material row only to verified students (approved or own) and admins.
+    if (body.action === "download") {
+      if (!body.path) return fail("Missing file.", 400);
+      const { data: rows } = await userClient.from("materials").select("id").eq("file_path", body.path).limit(1);
+      if (!rows?.length) return fail("This file couldn't be found.", 404);
+
+      // Files imported from Google Drive are still public on Drive, so they open
+      // there. This keeps Backblaze's free daily download and transaction caps
+      // for student uploads.
+      const driveId = body.path.match(/(?:^|\/)drive-import\/([A-Za-z0-9_-]+?)__/)?.[1];
+      if (driveId) return NextResponse.json({ url: `https://drive.google.com/file/d/${driveId}/view` });
+
+      // Everything else is in Backblaze (Supabase Storage was emptied on
+      // 14 Dec 2026). Signing a link is local, so this costs no B2 transaction.
+      return NextResponse.json({ url: await presignedUrl(body.path, "GET", LINK_SECONDS) });
+    }
+
+    if (!serviceKey) return fail("Server settings are missing.", 500);
+    const adminClient = createClient(supabaseUrl, serviceKey, opts);
 
     const { data: profile } = await adminClient
       .from("profiles")
@@ -52,21 +73,7 @@ export async function POST(request: Request) {
     const isVerified = isAdmin || profile?.verification_status === "verified";
     if (!isVerified) return fail("Only verified students can use materials.", 403);
 
-    const body = (await request.json()) as Body;
     const ownFolder = (path: string) => path.startsWith(`${user.id}/`) && !path.includes("..");
-
-    if (body.action === "download") {
-      if (!body.path) return fail("Missing file.", 400);
-      // Readable only if the database lets this user see the material
-      // (approved, their own upload, or they're an admin).
-      const { data: rows } = await userClient.from("materials").select("id").eq("file_path", body.path).limit(1);
-      if (!rows?.length) return fail("This file couldn't be found.", 404);
-
-      // Every material file is in Backblaze (Supabase Storage was emptied on
-      // 14 Dec 2026). Signing a link is local, so this costs no B2 transaction;
-      // only the student's download counts against the daily cap.
-      return NextResponse.json({ url: await presignedUrl(body.path, "GET", LINK_SECONDS) });
-    }
 
     if (body.action === "upload") {
       if (!body.path) return fail("Missing file.", 400);
