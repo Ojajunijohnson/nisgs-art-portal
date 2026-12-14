@@ -74,10 +74,8 @@ export async function DELETE(request: Request) {
 
       if (paths.length > 0) {
         // Files may be in Backblaze, Supabase or both, so clear both.
-        if (process.env.NEXT_PUBLIC_FILE_STORAGE === "b2") {
-          const failed = await deleteObjects(paths).catch(() => paths);
-          if (failed.length) console.error("Account delete: Backblaze cleanup failed for", failed.length, "files");
-        }
+        const failed = await deleteObjects(paths).catch(() => paths);
+        if (failed.length) console.error("Account delete: Backblaze cleanup failed for", failed.length, "files");
         const { error: storageError } = await adminClient.storage.from("materials").remove(paths);
         if (storageError) console.error("Account delete: storage cleanup failed:", storageError);
       }

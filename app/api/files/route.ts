@@ -2,18 +2,19 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { deleteObjects, presignedUrl } from "@/lib/b2";
 
-// Gatekeeper for material files kept in Backblaze B2. The browser never holds
-// B2 keys: it asks here, and gets a short-lived link only if the same rules the
-// database uses allow it.
+// Gatekeeper for material files. A file is in Google Drive (Drive imports),
+// Supabase Storage (uploads since Dec 2026) or Backblaze B2 (older uploads).
+// The browser never holds the storage keys: it asks here, and gets a
+// short-lived link only if the same rules the database uses allow it.
 //
 // POST { action: "download", path }               -> { url }
-// POST { action: "upload", path, size }           -> { url }  (then PUT the file to url)
 // POST { action: "delete", paths: string[] }      -> { ok: true }
+//
+// New uploads go straight from the browser to Supabase Storage (lib/fileStorage.ts).
 
-const MAX_SIZE = 50 * 1024 * 1024;
 const LINK_SECONDS = 3600;
 
-type Body = { action?: string; path?: string; paths?: string[]; size?: number };
+type Body = { action?: string; path?: string; paths?: string[] };
 
 function fail(error: string, status: number) {
   return NextResponse.json({ error }, { status });
@@ -56,8 +57,16 @@ export async function POST(request: Request) {
       const driveId = body.path.match(/(?:^|\/)drive-import\/([A-Za-z0-9_-]+?)__/)?.[1];
       if (driveId) return NextResponse.json({ url: `https://drive.google.com/file/d/${driveId}/view` });
 
-      // Everything else is in Backblaze (Supabase Storage was emptied on
-      // 14 Dec 2026). Signing a link is local, so this costs no B2 transaction.
+      // Uploads are in Supabase Storage. The row check above is the permission
+      // check, so the link is signed with the server key.
+      if (serviceKey) {
+        const storage = createClient(supabaseUrl, serviceKey, opts).storage.from("materials");
+        const { data: signed } = await storage.createSignedUrl(body.path, LINK_SECONDS);
+        if (signed?.signedUrl) return NextResponse.json({ url: signed.signedUrl });
+      }
+
+      // Not in Supabase: an older upload kept in Backblaze. Signing a link is
+      // local, so this costs no B2 transaction.
       return NextResponse.json({ url: await presignedUrl(body.path, "GET", LINK_SECONDS) });
     }
 
@@ -74,16 +83,6 @@ export async function POST(request: Request) {
     if (!isVerified) return fail("Only verified students can use materials.", 403);
 
     const ownFolder = (path: string) => path.startsWith(`${user.id}/`) && !path.includes("..");
-
-    if (body.action === "upload") {
-      if (!body.path) return fail("Missing file.", 400);
-      if (!ownFolder(body.path)) return fail("You can only upload to your own folder.", 403);
-      if (!body.size || body.size > MAX_SIZE) return fail("File size must not exceed 50MB.", 413);
-      // Never let an upload overwrite a file that's already published.
-      const { data: existing } = await adminClient.from("materials").select("id").eq("file_path", body.path).limit(1);
-      if (existing?.length) return fail("A file with this name already exists. Please try again.", 409);
-      return NextResponse.json({ url: await presignedUrl(body.path, "PUT", 15 * 60) });
-    }
 
     if (body.action === "delete") {
       const paths = (body.paths ?? []).filter(Boolean);
@@ -105,11 +104,14 @@ export async function POST(request: Request) {
         }
       }
 
-      // A file may be in Backblaze, Supabase, or both (if copied): remove it everywhere.
-      const failed = await deleteObjects(paths);
-      if (failed.length) return fail("Some files could not be deleted. Please try again.", 502);
+      // A file may be in Supabase, Backblaze, or both (if copied): remove it everywhere.
       const { error: sbError } = await adminClient.storage.from("materials").remove(paths);
-      if (sbError) console.error("Files API: Supabase copy not removed:", sbError.message);
+      if (sbError) return fail("Some files could not be deleted. Please try again.", 502);
+      const failed = await deleteObjects(paths).catch((e) => {
+        console.error("Files API: Backblaze delete failed:", e);
+        return paths;
+      });
+      if (failed.length) console.error("Files API: Backblaze copies not removed:", failed);
       return NextResponse.json({ ok: true });
     }
 
