@@ -127,6 +127,22 @@ export default function AdminDashboard() {
             </button>
           </div>
 
+          {/* Import from Google Drive */}
+          <div className="bg-white p-6 rounded-xl shadow">
+            <h3 className="text-lg font-bold text-green-950">
+              Import from Google Drive
+            </h3>
+            <p className="text-gray-600 mt-2">
+              Bring files from a shared Google Drive folder into course folders.
+            </p>
+            <button
+              onClick={() => router.push("/admin/import-drive")}
+              className="mt-5 bg-green-900 text-white px-4 py-2 rounded-lg"
+            >
+              Import from Drive
+            </button>
+          </div>
+
           {/* Course Management */}
           <div className="bg-white p-6 rounded-xl shadow border-t-4 border-green-800">
             <h3 className="text-lg font-bold text-green-950">
