@@ -36,15 +36,6 @@ export async function presignedUrl(key: string, method: "GET" | "PUT", seconds: 
   return signed.url;
 }
 
-/** Whether a file is in B2 (files not copied yet still live in Supabase). */
-export async function objectExists(key: string) {
-  const { client, bucket, endpoint } = config();
-  const res = await client.fetch(objectUrl(endpoint, bucket, key).toString(), { method: "HEAD" });
-  if (res.status === 404) return false;
-  if (!res.ok) throw new Error(`Backblaze check failed (${res.status})`);
-  return true;
-}
-
 /** Uploads a file from the server (used by the Google Drive import). */
 export async function putObject(key: string, body: ArrayBuffer | Uint8Array, contentType: string) {
   const { client, bucket, endpoint } = config();

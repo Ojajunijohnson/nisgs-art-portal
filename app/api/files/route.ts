@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { deleteObjects, objectExists, presignedUrl } from "@/lib/b2";
+import { deleteObjects, presignedUrl } from "@/lib/b2";
 
 // Gatekeeper for material files kept in Backblaze B2. The browser never holds
 // B2 keys: it asks here, and gets a short-lived link only if the same rules the
@@ -62,16 +62,10 @@ export async function POST(request: Request) {
       const { data: rows } = await userClient.from("materials").select("id").eq("file_path", body.path).limit(1);
       if (!rows?.length) return fail("This file couldn't be found.", 404);
 
-      // New uploads and copied files are in Backblaze; anything not copied
-      // yet is still in Supabase Storage.
-      if (await objectExists(body.path)) {
-        return NextResponse.json({ url: await presignedUrl(body.path, "GET", LINK_SECONDS) });
-      }
-      const { data: signed, error: signError } = await adminClient.storage
-        .from("materials")
-        .createSignedUrl(body.path, LINK_SECONDS);
-      if (signError || !signed?.signedUrl) return fail("This file couldn't be found.", 404);
-      return NextResponse.json({ url: signed.signedUrl });
+      // Every material file is in Backblaze (Supabase Storage was emptied on
+      // 14 Dec 2026). Signing a link is local, so this costs no B2 transaction;
+      // only the student's download counts against the daily cap.
+      return NextResponse.json({ url: await presignedUrl(body.path, "GET", LINK_SECONDS) });
     }
 
     if (body.action === "upload") {
