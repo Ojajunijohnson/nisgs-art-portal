@@ -1,8 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import AppShell, { EmptyState } from "@/components/AppShell";
+import { UsersIcon } from "@/components/icons";
 
 type Executive = {
   id: number;
@@ -203,65 +204,52 @@ export default function ManageExecutives() {
     await loadExecutives();
   }
 
+
+  const isSuccess = message.endsWith("successfully!");
+
   return (
-    <main className="min-h-screen bg-slate-100 text-slate-900">
-      <nav className="bg-green-950 text-white px-6 py-5">
-        <div className="max-w-6xl mx-auto flex justify-between items-center">
-          <h1 className="text-xl font-bold">NISGS ART</h1>
-
-          <a href="/admin" className="hover:text-green-300">
-            Admin Dashboard
-          </a>
-        </div>
-      </nav>
-
-      <section className="max-w-6xl mx-auto px-6 py-12">
-        <h1 className="text-3xl font-bold text-green-950">
-          Manage Executives
-        </h1>
-
-        <p className="text-slate-600 mt-2">
-          Add and manage NISGS ART executive profiles.
-        </p>
-
-        <form
-          onSubmit={addExecutive}
-          className="bg-white p-7 rounded-2xl shadow-sm mt-8 space-y-5"
-        >
-          <h2 className="text-xl font-bold">Add New Executive</h2>
+    <AppShell
+      title="Executives"
+      subtitle="Add and manage NISGS ART executive profiles."
+      back="/admin"
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_1fr] lg:items-start">
+        <form onSubmit={addExecutive} className="card space-y-5 p-5 sm:p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-bold">Add an executive</h2>
 
           <div>
-            <label className="block font-semibold mb-2">Full Name</label>
+            <label htmlFor="exec-name" className="field-label">Full name</label>
             <input
+              id="exec-name"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg p-3"
+              className="input"
               placeholder="Enter full name"
               required
             />
           </div>
 
           <div>
-            <label className="block font-semibold mb-2">Position</label>
+            <label htmlFor="exec-position" className="field-label">Position</label>
             <input
+              id="exec-position"
               type="text"
               value={position}
               onChange={(e) => setPosition(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg p-3"
+              className="input"
               placeholder="e.g. President, Secretary"
               required
             />
           </div>
 
           <div>
-            <label className="block font-semibold mb-2">
-              Academic Level
-            </label>
+            <label htmlFor="exec-level" className="field-label">Academic level</label>
             <select
+              id="exec-level"
               value={academicLevel}
               onChange={(e) => setAcademicLevel(e.target.value)}
-              className="w-full border border-slate-300 rounded-lg p-3 bg-white"
+              className="input"
             >
               <option>100 Level</option>
               <option>200 Level</option>
@@ -272,101 +260,82 @@ export default function ManageExecutives() {
           </div>
 
           <div>
-            <label className="block font-semibold mb-2">
-              Executive Picture
-            </label>
+            <label htmlFor="exec-photo" className="field-label">Picture</label>
             <input
+              id="exec-photo"
               type="file"
               accept="image/*"
               onChange={(e) =>
                 handleImageChange(e.target.files?.[0] || null)
               }
-              className="w-full border border-slate-300 rounded-lg p-3"
+              className="input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:font-semibold file:text-brand-ink"
             />
-            <p className="text-sm text-slate-500 mt-2">
-              Maximum image size: 20MB.
-            </p>
+            <p className="mt-1.5 text-sm text-muted">Maximum image size: 20MB.</p>
           </div>
 
           {preview && (
-            <div>
-              <p className="font-semibold mb-2">Image Preview</p>
-              <img
-                src={preview}
-                alt="Executive preview"
-                className="w-48 h-48 object-cover rounded-xl border"
-              />
-            </div>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={preview}
+              alt="Executive preview"
+              className="h-40 w-40 rounded-2xl border border-line object-cover"
+            />
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-green-700 text-white px-7 py-3 rounded-lg font-bold hover:bg-green-800 disabled:opacity-50"
-          >
-            {loading ? "Adding Executive..." : "ADD EXECUTIVE"}
+          {message && (
+            <p className={`notice break-words ${isSuccess ? "notice-success" : "notice-error"}`}>{message}</p>
+          )}
+
+          <button type="submit" disabled={loading} className="btn btn-primary btn-block">
+            {loading ? "Adding executive..." : "Add executive"}
           </button>
         </form>
 
-        {message && (
-          <p className="mt-5 font-semibold text-red-700 break-words">
-            {message}
-          </p>
-        )}
-
-        <div className="mt-12">
-          <h2 className="text-2xl font-bold text-green-950 mb-6">
-            Published Executives
+        <section aria-labelledby="published-heading">
+          <h2 id="published-heading" className="eyebrow mb-3">
+            Published executives{executives.length ? ` · ${executives.length}` : ""}
           </h2>
 
           {executives.length === 0 ? (
-            <p className="text-slate-600">
-              No executives have been added yet.
-            </p>
+            <EmptyState icon={<UsersIcon size={28} />} title="No executives yet">
+              Executives you add will appear here and on the public Executives page.
+            </EmptyState>
           ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {executives.map((item) => (
-                <div
-                  key={item.id}
-                  className="bg-white rounded-xl shadow-sm overflow-hidden border"
-                >
+                <div key={item.id} className="card overflow-hidden">
                   {item.display_image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={item.display_image}
                       alt={item.full_name}
-                      className="w-full h-64 object-cover"
+                      className="aspect-[4/3] w-full object-cover"
                     />
                   ) : (
-                    <div className="h-64 bg-green-100 flex items-center justify-center text-5xl font-bold text-green-800">
+                    <div className="flex aspect-[4/3] items-center justify-center bg-brand-soft text-5xl font-extrabold text-brand-ink">
                       {item.full_name.charAt(0)}
                     </div>
                   )}
 
-                  <div className="p-5">
-                    <h3 className="text-lg font-bold">{item.full_name}</h3>
-
-                    <p className="text-green-700 font-semibold mt-1">
-                      {item.position}
-                    </p>
-
-                    <p className="text-slate-500 text-sm mt-1">
-                      {item.academic_level}
-                    </p>
+                  <div className="p-4">
+                    <h3 className="font-bold">{item.full_name}</h3>
+                    <p className="mt-0.5 text-sm font-semibold text-brand-ink">{item.position}</p>
+                    <p className="mt-0.5 text-sm text-muted">{item.academic_level}</p>
 
                     <button
                       type="button"
                       onClick={() => deleteExecutive(item)}
-                      className="mt-5 bg-red-600 text-white px-5 py-2 rounded-lg hover:bg-red-700"
+                      className="btn mt-4 w-full border border-danger/40 py-2 text-danger hover:bg-danger-soft"
                     >
-                      Delete Executive
+                      Delete
                     </button>
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
-      </section>
-    </main>
+        </section>
+      </div>
+    </AppShell>
   );
 }

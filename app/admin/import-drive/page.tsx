@@ -18,6 +18,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAll";
+import AppShell from "@/components/AppShell";
+import { ChevronRightIcon, DownloadIcon, SearchIcon } from "@/components/icons";
 
 type Course = {
   id: string;
@@ -543,119 +545,144 @@ export default function ImportFromDrive() {
   }
 
   if (!ready) {
-    return <main className="min-h-screen bg-gray-100 p-6 text-gray-700">Checking admin access…</main>;
+    return (
+      <AppShell title="Import from Google Drive" back="/admin">
+        <div className="space-y-4">
+          <div className="skeleton h-48" />
+          <div className="skeleton h-24" />
+        </div>
+      </AppShell>
+    );
   }
 
   const failed = log.filter((l) => !l.ok).length;
+  const percent = files.length ? Math.round((done / files.length) * 100) : 0;
 
   return (
-    <main className="min-h-screen bg-gray-100">
-      <header className="bg-green-950 text-white p-6">
-        <div className="max-w-5xl mx-auto">
-          <h1 className="text-2xl font-bold">Import Materials from Google Drive</h1>
-          <p className="text-green-200 mt-2">
-            Copies a whole Drive folder into the portal, creating course folders as needed.
-          </p>
-          <a href="/admin" className="inline-block mt-4 text-white hover:text-green-300">
-            ← Back to Admin Dashboard
-          </a>
-        </div>
-      </header>
+    <AppShell
+      title="Import from Google Drive"
+      subtitle="Copy a whole Drive folder into the portal, creating course folders as needed."
+      back="/admin"
+    >
+      <div className="space-y-6">
+        {/* Step 1 */}
+        <section className="card space-y-5 p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">1</span>
+            <h2 className="text-lg font-bold">Scan a folder</h2>
+          </div>
 
-      <section className="max-w-5xl mx-auto p-6 space-y-6">
-        <div className="bg-white p-6 rounded-xl shadow space-y-4">
           <div>
-            <label className="block font-semibold mb-2 text-gray-900">Google Drive folder link</label>
+            <label htmlFor="drive-link" className="field-label">Google Drive folder link</label>
             <input
+              id="drive-link"
               value={link}
               onChange={(e) => setLink(e.target.value)}
               placeholder="https://drive.google.com/drive/folders/..."
-              className="w-full border p-3 rounded-lg text-gray-900"
+              className="input"
             />
-            <p className="text-sm text-gray-600 mt-1">
+            <p className="mt-1.5 text-sm text-muted">
               The folder must be shared as &quot;Anyone with the link can view&quot;.
             </p>
           </div>
 
           {!process.env.NEXT_PUBLIC_GOOGLE_API_KEY && (
             <div>
-              <label className="block font-semibold mb-2 text-gray-900">Google API key</label>
+              <label htmlFor="drive-key" className="field-label">Google API key</label>
               <input
+                id="drive-key"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="AIza..."
-                className="w-full border p-3 rounded-lg text-gray-900"
+                className="input"
               />
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="mt-1.5 text-sm text-muted">
                 A key with the Google Drive API enabled. It&apos;s remembered on this device only.
               </p>
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-gray-900">
+          <label className="flex items-start gap-3 rounded-xl bg-surface-2 p-3 text-sm">
             <input
               type="checkbox"
               checked={includeImages}
               onChange={(e) => setIncludeImages(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[var(--color-brand)]"
             />
-            Also import images (JPG/PNG), e.g. photographed past questions
+            <span>Also import images (JPG/PNG), e.g. photographed past questions</span>
           </label>
 
-          <button
-            onClick={scan}
-            disabled={scanning || importing}
-            className="bg-green-900 hover:bg-green-800 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50"
-          >
-            {scanning ? "Scanning…" : "1. Scan folder"}
+          <button onClick={scan} disabled={scanning || importing} className="btn btn-primary">
+            <SearchIcon size={18} />
+            {scanning ? "Scanning…" : "Scan folder"}
           </button>
 
-          {scanStatus && <p className="text-sm text-gray-700">{scanStatus}</p>}
-          {error && <p className="p-4 rounded-lg bg-red-100 text-red-900">{error}</p>}
-        </div>
+          {scanStatus && <p className="text-sm text-muted">{scanStatus}</p>}
+          {error && <p className="notice notice-error">{error}</p>}
+        </section>
 
+        {/* Step 2 */}
         {scanned && (
-          <div className="bg-white p-6 rounded-xl shadow space-y-4">
-            <h2 className="text-xl font-bold text-gray-900">Preview</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
+          <section className="card space-y-5 p-5 sm:p-6">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">2</span>
+              <h2 className="text-lg font-bold">Check and import</h2>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="New course folders" value={newCourses.length} />
-              <Stat label="Files to upload" value={files.length} />
+              <Stat label="Files to upload" value={files.length} highlight />
               <Stat label="Already imported" value={alreadyImported.length} />
               <Stat label="Skipped" value={skipped.length} />
             </div>
 
-            {courses.map((c) => {
-              const cf = files.filter((f) => f.courseKey === c.key);
-              const prev = alreadyImported.filter((f) => f.courseKey === c.key).length;
-              return (
-                <details key={c.key} className="border rounded-lg p-3">
-                  <summary className="cursor-pointer text-gray-900">
-                    <strong>{c.course_code}</strong> – {c.course_name}{" "}
-                    <span className="text-gray-600 text-sm">
-                      ({c.curriculum}, Year {c.academic_year}, {c.semester}) · {cf.length} new file(s)
-                      {prev ? ` · ${prev} already imported` : ""}
-                    </span>{" "}
-                    {!c.existingId && (
-                      <span className="text-xs bg-yellow-200 text-yellow-900 px-2 py-0.5 rounded">new folder</span>
-                    )}
-                  </summary>
-                  <ul className="mt-2 text-sm text-gray-700 list-disc pl-5">
-                    {cf.map((f) => (
-                      <li key={f.driveId}>
-                        {f.subPath ? `${f.subPath} / ` : ""}
-                        {f.name}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              );
-            })}
+            {courses.length > 0 && (
+              <div className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+                {courses.map((c) => {
+                  const cf = files.filter((f) => f.courseKey === c.key);
+                  const prev = alreadyImported.filter((f) => f.courseKey === c.key).length;
+                  return (
+                    <details key={c.key} className="group px-4 py-3">
+                      <summary className="flex cursor-pointer list-none items-center gap-3">
+                        <ChevronRightIcon size={16} className="shrink-0 text-muted transition group-open:rotate-90" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <strong>{c.course_code}</strong>
+                            <span className="truncate">{c.course_name}</span>
+                            {!c.existingId && (
+                              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-amber-950">
+                                New folder
+                              </span>
+                            )}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {c.curriculum} · Year {c.academic_year} · {c.semester} · {cf.length} new file(s)
+                            {prev ? ` · ${prev} already imported` : ""}
+                          </span>
+                        </span>
+                      </summary>
+                      {cf.length > 0 && (
+                        <ul className="mt-2 list-disc space-y-0.5 pl-11 text-sm text-muted">
+                          {cf.map((f) => (
+                            <li key={f.driveId}>
+                              {f.subPath ? `${f.subPath} / ` : ""}
+                              {f.name}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </details>
+                  );
+                })}
+              </div>
+            )}
 
             {skipped.length > 0 && (
-              <details className="border border-orange-300 rounded-lg p-3">
-                <summary className="cursor-pointer text-orange-900 font-semibold">
+              <details className="notice notice-warning">
+                <summary className="cursor-pointer font-semibold">
                   {skipped.length} file(s) will be skipped
                 </summary>
-                <ul className="mt-2 text-sm text-gray-700 list-disc pl-5">
+                <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
                   {skipped.map((s) => (
                     <li key={s.path}>
                       {s.path} — <em>{s.reason}</em>
@@ -668,59 +695,57 @@ export default function ImportFromDrive() {
             <button
               onClick={runImport}
               disabled={importing || (files.length === 0 && newCourses.length === 0)}
-              className="bg-green-900 hover:bg-green-800 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50"
+              className="btn btn-primary"
             >
-              {importing ? `Importing… ${done}/${files.length}` : "2. Start import"}
+              <DownloadIcon size={18} />
+              {importing ? `Importing… ${done}/${files.length}` : "Start import"}
             </button>
-            {importing && (
-              <p className="text-sm text-gray-700">Keep this page open until it finishes.</p>
-            )}
-          </div>
+            {importing && <p className="text-sm text-muted">Keep this page open until it finishes.</p>}
+          </section>
         )}
 
+        {/* Progress */}
         {(log.length > 0 || finished) && (
-          <div className="bg-white p-6 rounded-xl shadow space-y-3">
-            <h2 className="text-xl font-bold text-gray-900">
-              {finished ? "Import finished" : "Progress"}
-            </h2>
+          <section className="card space-y-4 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-bold">{finished ? "Import finished" : "Progress"}</h2>
+              {files.length > 0 && <span className="text-sm font-semibold text-muted">{percent}%</span>}
+            </div>
             {files.length > 0 && (
-              <div className="w-full bg-gray-200 rounded-full h-3">
-                <div
-                  className="bg-green-700 h-3 rounded-full"
-                  style={{ width: `${Math.round((done / files.length) * 100)}%` }}
-                />
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${percent}%` }} />
               </div>
             )}
             {finished && (
-              <p className={failed ? "text-red-800" : "text-green-800"}>
+              <p className={`notice ${failed ? "notice-error" : "notice-success"}`}>
                 {done - failed} uploaded, {failed} failed, {skipped.length} skipped.
                 {failed > 0 && " Run Scan again to retry only the failed files."}
               </p>
             )}
-            <div className="max-h-96 overflow-y-auto text-sm font-mono space-y-1">
+            <div className="max-h-96 space-y-1 overflow-y-auto rounded-xl bg-surface-2 p-3 font-mono text-xs">
               {log.map((l, i) => (
-                <p key={i} className={l.ok ? "text-green-800" : "text-red-700"}>
+                <p key={i} className={l.ok ? "text-brand-ink" : "text-danger"}>
                   {l.text}
                 </p>
               ))}
             </div>
             {finished && (
-              <button onClick={downloadReport} className="bg-blue-700 text-white px-4 py-2 rounded-lg">
+              <button onClick={downloadReport} className="btn btn-secondary">
                 Download report (CSV)
               </button>
             )}
-          </div>
+          </section>
         )}
-      </section>
-    </main>
+      </div>
+    </AppShell>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function Stat({ label, value, highlight }: { label: string; value: number; highlight?: boolean }) {
   return (
-    <div className="bg-gray-50 border rounded-lg p-3">
-      <p className="text-2xl font-bold text-green-900">{value}</p>
-      <p className="text-xs text-gray-600">{label}</p>
+    <div className={`rounded-xl p-3 ${highlight ? "bg-brand-soft text-brand-ink" : "bg-surface-2"}`}>
+      <p className="text-2xl font-extrabold leading-none">{value}</p>
+      <p className={`mt-1 text-xs font-semibold ${highlight ? "" : "text-muted"}`}>{label}</p>
     </div>
   );
 }

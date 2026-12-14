@@ -1,9 +1,10 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AppShell, { EmptyState } from "@/components/AppShell";
+import { SearchIcon, UsersIcon } from "@/components/icons";
 
 type UserProfile = {
   id: string;
@@ -143,229 +144,126 @@ export default function ManageAdmins() {
     (user) => user.role === "student"
   ).length;
 
+  const stats = [
+    { label: "Registered users", value: users.length },
+    { label: "Administrators", value: adminCount },
+    { label: "Students", value: studentCount },
+  ];
+
   return (
-    <main className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6">
-      <div className="max-w-7xl mx-auto">
-
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-3xl font-extrabold text-slate-950">
-              Manage Administrators
-            </h1>
-
-            <p className="text-slate-700 mt-2">
-              View registered users and manage administrator access.
-            </p>
-          </div>
-
-          <button
-            onClick={() => router.push("/admin")}
-            className="bg-green-950 hover:bg-green-900 text-white font-semibold px-5 py-3 rounded-lg transition"
-          >
-            Back to Dashboard
-          </button>
-        </div>
-
-        {/* Message */}
+    <AppShell
+      title="Administrators"
+      subtitle="Promote students to administrators or remove admin access."
+      back="/admin"
+      actions={
+        <button onClick={loadUsers} disabled={loading} className="btn btn-secondary">
+          {loading ? "Refreshing..." : "Refresh"}
+        </button>
+      }
+    >
+      <div className="space-y-6">
         {message && (
-          <div
-            className={`p-4 rounded-lg mb-6 font-medium ${
-              isError
-                ? "bg-red-100 text-red-900 border border-red-300"
-                : "bg-green-100 text-green-900 border border-green-300"
-            }`}
-          >
-            {message}
-          </div>
+          <p className={`notice ${isError ? "notice-error" : "notice-success"}`}>{message}</p>
         )}
 
-        {/* Statistics */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8">
-
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-            <p className="text-slate-700 font-semibold">
-              Total Registered Users
-            </p>
-            <h2 className="text-3xl font-extrabold text-slate-950 mt-2">
-              {users.length}
-            </h2>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-            <p className="text-slate-700 font-semibold">
-              Administrators
-            </p>
-            <h2 className="text-3xl font-extrabold text-green-900 mt-2">
-              {adminCount}
-            </h2>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
-            <p className="text-slate-700 font-semibold">
-              Students
-            </p>
-            <h2 className="text-3xl font-extrabold text-slate-950 mt-2">
-              {studentCount}
-            </h2>
-          </div>
-
-        </div>
-
-        {/* User List */}
-        <section className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 sm:p-7">
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-
-            <div>
-              <h2 className="text-xl font-bold text-slate-950">
-                Registered Users
-              </h2>
-
-              <p className="text-slate-700 text-sm mt-1">
-                Promote students to administrators or remove admin access.
-              </p>
+        <section aria-label="Overview" className="grid grid-cols-3 gap-3">
+          {stats.map(({ label, value }) => (
+            <div key={label} className="card p-4">
+              <span className="block text-2xl font-extrabold leading-none">
+                {loading ? "–" : value}
+              </span>
+              <span className="mt-1 block text-xs font-semibold text-muted">{label}</span>
             </div>
-
-            <button
-              onClick={loadUsers}
-              disabled={loading}
-              className="bg-slate-200 hover:bg-slate-300 text-slate-950 font-semibold px-4 py-2 rounded-lg disabled:opacity-50"
-            >
-              {loading ? "Refreshing..." : "Refresh List"}
-            </button>
-
-          </div>
-
-          {/* Search */}
-          <input
-            type="text"
-            placeholder="Search by name or matric number..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border-2 border-slate-300 rounded-lg px-4 py-3 mb-6 text-slate-950 bg-white placeholder:text-slate-500 focus:outline-none focus:border-green-700"
-          />
-
-          {loading ? (
-            <div className="py-12 text-center">
-              <p className="text-slate-700 font-medium">
-                Loading registered users...
-              </p>
-            </div>
-          ) : filteredUsers.length === 0 ? (
-            <div className="py-12 text-center">
-              <p className="text-slate-800 font-semibold">
-                {users.length === 0
-                  ? "No registered users were returned."
-                  : "No users match your search."}
-              </p>
-              <p className="text-slate-600 text-sm mt-2">
-                Try refreshing the list or changing your search.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[850px] text-left border-collapse">
-
-                <thead>
-                  <tr className="bg-slate-100 border-b-2 border-slate-300">
-                    <th className="p-4 text-slate-900 font-bold">Name</th>
-                    <th className="p-4 text-slate-900 font-bold">Matric Number</th>
-                    <th className="p-4 text-slate-900 font-bold">Level</th>
-                    <th className="p-4 text-slate-900 font-bold">Role</th>
-                    <th className="p-4 text-slate-900 font-bold">Status</th>
-                    <th className="p-4 text-slate-900 font-bold">Action</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filteredUsers.map((user) => (
-                    <tr
-                      key={user.id}
-                      className="border-b border-slate-200 hover:bg-slate-50"
-                    >
-
-                      <td className="p-4 text-slate-950 font-semibold">
-                        {user.full_name || "Name unavailable"}
-                      </td>
-
-                      <td className="p-4 text-slate-800">
-                        {user.matric_number || "Not provided"}
-                      </td>
-
-                      <td className="p-4 text-slate-800">
-                        {user.academic_level || "Not provided"}
-                      </td>
-
-                      <td className="p-4">
-                        <span
-                          className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
-                            user.role === "admin"
-                              ? "bg-green-100 text-green-900"
-                              : "bg-slate-200 text-slate-900"
-                          }`}
-                        >
-                          {user.role}
-                        </span>
-                      </td>
-
-                      <td className="p-4">
-                        <span
-                          className={`inline-block px-3 py-1 rounded-full text-xs font-semibold ${
-                            user.verification_status === "verified"
-                              ? "bg-green-100 text-green-900"
-                              : user.verification_status === "rejected"
-                              ? "bg-red-100 text-red-900"
-                              : "bg-amber-100 text-amber-900"
-                          }`}
-                        >
-                          {user.verification_status || "Unknown"}
-                        </span>
-                      </td>
-
-                      <td className="p-4">
-                        {user.id === currentUserId ? (
-                          <span className="text-slate-600 text-sm font-semibold">
-                            Your account
-                          </span>
-                        ) : user.role === "admin" ? (
-                          <button
-                            onClick={() =>
-                              changeRole(user.id, "demote")
-                            }
-                            disabled={processing === user.id}
-                            className="bg-red-700 hover:bg-red-800 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-                          >
-                            {processing === user.id
-                              ? "Processing..."
-                              : "Remove Admin"}
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() =>
-                              changeRole(user.id, "promote")
-                            }
-                            disabled={processing === user.id}
-                            className="bg-green-800 hover:bg-green-900 text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50"
-                          >
-                            {processing === user.id
-                              ? "Processing..."
-                              : "Make Admin"}
-                          </button>
-                        )}
-                      </td>
-
-                    </tr>
-                  ))}
-                </tbody>
-
-              </table>
-            </div>
-          )}
-
+          ))}
         </section>
 
+        <div className="relative">
+          <SearchIcon size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            type="search"
+            placeholder="Search by name or matric number"
+            aria-label="Search users"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input pl-12"
+          />
+        </div>
+
+        {loading ? (
+          <div className="space-y-3">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="skeleton h-20" />
+            ))}
+          </div>
+        ) : filteredUsers.length === 0 ? (
+          <EmptyState
+            icon={<UsersIcon size={28} />}
+            title={users.length === 0 ? "No registered users were returned." : "No users match your search."}
+          >
+            Try refreshing the list or changing your search.
+          </EmptyState>
+        ) : (
+          <ul className="card divide-y divide-line overflow-hidden">
+            {filteredUsers.map((user) => {
+              const isAdmin = user.role === "admin";
+              const status = user.verification_status || "unknown";
+              return (
+                <li key={user.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-soft font-bold text-brand-ink">
+                    {(user.full_name || "?").trim().charAt(0).toUpperCase()}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 font-bold">
+                      <span className="break-words">{user.full_name || "Name unavailable"}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide ${
+                          isAdmin ? "bg-amber-400 text-amber-950" : "bg-surface-2 text-muted"
+                        }`}
+                      >
+                        {isAdmin ? "Admin" : "Student"}
+                      </span>
+                      {status !== "verified" && (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ${
+                            status === "rejected" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-sm text-muted">
+                      {user.matric_number || "No matric number"}
+                      {user.academic_level ? ` · ${user.academic_level}` : ""}
+                    </p>
+                  </div>
+
+                  {user.id === currentUserId ? (
+                    <span className="text-sm font-semibold text-muted">Your account</span>
+                  ) : isAdmin ? (
+                    <button
+                      onClick={() => changeRole(user.id, "demote")}
+                      disabled={processing === user.id}
+                      className="btn border border-danger/40 px-4 py-2 text-danger hover:bg-danger-soft"
+                    >
+                      {processing === user.id ? "Processing..." : "Remove admin"}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => changeRole(user.id, "promote")}
+                      disabled={processing === user.id}
+                      className="btn btn-soft px-4 py-2"
+                    >
+                      {processing === user.id ? "Processing..." : "Make admin"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
-    </main>
+    </AppShell>
   );
 }

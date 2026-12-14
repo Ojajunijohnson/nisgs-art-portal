@@ -1,8 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import AppShell, { EmptyState } from "@/components/AppShell";
+import { StarIcon } from "@/components/icons";
 
 type Spotlight = {
   id: number;
@@ -209,156 +210,119 @@ export default function ManageSpotlight() {
     }
   }
 
+  const isSuccess = message.endsWith("successfully!");
+
   return (
-    <main className="min-h-screen bg-gray-100">
-
-      <header className="bg-green-950 text-white p-6">
-        <h1 className="text-2xl font-bold">
-          Spotlight Management
-        </h1>
-
-        <p className="text-green-200">
-          Share achievements, projects and announcements.
-        </p>
-      </header>
-
-      <section className="max-w-5xl mx-auto p-6">
-
-        <form
-          onSubmit={addSpotlight}
-          className="bg-white p-6 rounded-xl shadow space-y-4"
-        >
-          <h2 className="text-xl font-bold text-gray-900">
-            Publish New Spotlight
-          </h2>
-
-          <input
-            type="text"
-            placeholder="Spotlight Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            required
-            className="w-full border p-3 rounded-lg text-gray-900"
-          />
-
-          <textarea
-            placeholder="Write your announcement or highlight..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-            rows={5}
-            className="w-full border p-3 rounded-lg text-gray-900"
-          />
+    <AppShell
+      title="Spotlight"
+      subtitle="Share achievements, projects and announcements."
+      back="/admin"
+    >
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,400px)_1fr] lg:items-start">
+        <form onSubmit={addSpotlight} className="card space-y-5 p-5 sm:p-6 lg:sticky lg:top-24">
+          <h2 className="text-lg font-bold">Publish a spotlight</h2>
 
           <div>
-            <label className="block font-semibold text-gray-800 mb-2">
-              Upload Spotlight Picture
-            </label>
+            <label htmlFor="spotlight-title" className="field-label">Title</label>
+            <input
+              id="spotlight-title"
+              type="text"
+              placeholder="Spotlight title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+              className="input"
+            />
+          </div>
 
+          <div>
+            <label htmlFor="spotlight-body" className="field-label">Announcement</label>
+            <textarea
+              id="spotlight-body"
+              placeholder="Write your announcement or highlight..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              required
+              rows={5}
+              className="input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="spotlight-image" className="field-label">Picture</label>
             <input
               id="spotlight-image"
               type="file"
               accept="image/*"
               onChange={handleImageChange}
               required
-              className="w-full border p-3 rounded-lg text-gray-900"
+              className="input file:mr-3 file:rounded-lg file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:font-semibold file:text-brand-ink"
             />
-
-            <p className="text-sm text-gray-500 mt-1">
-              Maximum image size: 20MB.
-            </p>
+            <p className="mt-1.5 text-sm text-muted">Maximum image size: 20MB.</p>
           </div>
 
           {preview && (
-            <div>
-              <p className="font-semibold text-gray-800 mb-2">
-                Image Preview
-              </p>
-
-              <img
-                src={preview}
-                alt="Spotlight preview"
-                className="w-full max-w-md h-64 object-cover rounded-xl"
-              />
-            </div>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={preview}
+              alt="Spotlight preview"
+              className="aspect-video w-full rounded-2xl border border-line object-cover"
+            />
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="bg-green-900 text-white px-6 py-3 rounded-lg font-semibold disabled:opacity-50"
-          >
-            {loading ? "Publishing..." : "Publish Spotlight"}
+          {message && (
+            <p className={`notice break-words ${isSuccess ? "notice-success" : "notice-error"}`}>{message}</p>
+          )}
+
+          <button type="submit" disabled={loading} className="btn btn-primary btn-block">
+            {loading ? "Publishing..." : "Publish spotlight"}
           </button>
         </form>
 
-        {message && (
-          <p className="mt-4 text-green-800 font-medium">
-            {message}
-          </p>
-        )}
-
-        <div className="bg-white p-6 rounded-xl shadow mt-8">
-
-          <h2 className="text-xl font-bold text-gray-900 mb-4">
-            Published Spotlights ({items.length})
+        <section aria-labelledby="published-heading">
+          <h2 id="published-heading" className="eyebrow mb-3">
+            Published spotlights{items.length ? ` · ${items.length}` : ""}
           </h2>
 
           {items.length === 0 ? (
-            <p className="text-gray-600">
-              No spotlights published yet.
-            </p>
+            <EmptyState icon={<StarIcon size={28} />} title="No spotlights yet">
+              Spotlights you publish will appear here and on the public Spotlight page.
+            </EmptyState>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
+            <div className="grid gap-4 md:grid-cols-2">
               {items.map((item) => (
-                <div
-                  key={item.id}
-                  className="border rounded-xl overflow-hidden"
-                >
-
+                <article key={item.id} className="card flex flex-col overflow-hidden">
                   {item.image_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={item.image_url}
                       alt={item.title}
-                      className="w-full h-56 object-cover"
+                      className="aspect-video w-full object-cover"
                     />
                   )}
 
-                  <div className="p-4">
-
-                    <h3 className="font-bold text-lg text-gray-900">
-                      {item.title}
-                    </h3>
-
-                    <p className="text-gray-600 mt-2">
-                      {item.body}
+                  <div className="flex flex-1 flex-col p-4">
+                    <p className="text-xs font-semibold text-muted">
+                      {new Date(item.created_at).toLocaleDateString()}
                     </p>
-
-                    <p className="text-gray-400 text-sm mt-3">
-                      {new Date(
-                        item.created_at
-                      ).toLocaleDateString()}
-                    </p>
+                    <h3 className="mt-1 font-bold">{item.title}</h3>
+                    <p className="mt-1.5 line-clamp-4 text-sm text-muted">{item.body}</p>
 
                     <button
                       type="button"
                       onClick={() => deleteSpotlight(item)}
-                      className="bg-red-600 text-white px-4 py-2 rounded-lg mt-4"
+                      className="btn mt-auto w-full border border-danger/40 py-2 text-danger hover:bg-danger-soft"
+                      style={{ marginTop: "1rem" }}
                     >
                       Delete
                     </button>
-
                   </div>
-                </div>
+                </article>
               ))}
-
             </div>
           )}
-
-        </div>
-
-      </section>
-    </main>
+        </section>
+      </div>
+    </AppShell>
   );
 }
