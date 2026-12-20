@@ -3,15 +3,15 @@
 /*
   Bulk import from Google Drive (admins only).
 
-  Expected Drive layout (extra subfolders inside a course are fine):
-    <root>/<OLD CURRICULUM | NEW CURRICULUM ...>/<300 LEVEL>/<1ST SEMESTER>/<SVY412 - COURSE NAME>/files
-
-  What it does:
-    1. Scans the Drive folder (must be shared "Anyone with the link").
-    2. Shows a preview: course folders to create, files to upload, files skipped.
-    3. Creates missing course folders, uploads each file to the "materials"
-       bucket and publishes it under its course. Files already imported are
-       skipped, so it is safe to run again.
+  1. The admin chooses where files go: Old or New curriculum (or "use folder
+     names"), and optionally a year and semester.
+  2. Scans the Drive folder (must be shared "Anyone with the link"). Files are
+     matched to courses by the course code in a folder or file name, e.g.
+     "SVY412 - Course Name". See lib/driveImport.ts for the rules.
+  3. Shows a preview: course folders to create, files to upload, files skipped.
+  4. Creates missing course folders, uploads each file to the "materials"
+     bucket and publishes it under its course. Files already imported are
+     skipped, so it is safe to run again.
 */
 
 import { useEffect, useMemo, useState } from "react";
@@ -20,124 +20,64 @@ import { supabase } from "@/lib/supabase";
 import { fetchAllRows } from "@/lib/fetchAll";
 import AppShell from "@/components/AppShell";
 import { ChevronRightIcon, DownloadIcon, SearchIcon } from "@/components/icons";
-
-type Course = {
-  id: string;
-  course_code: string;
-  course_name: string;
-  academic_year: number;
-  curriculum: string;
-  semester: string;
-};
-
-type DriveItem = {
-  id: string;
-  name: string;
-  mimeType: string;
-  size?: string;
-};
-
-type PlannedFile = {
-  driveId: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  drivePath: string; // e.g. "OLD CURRICULUM / 400 LEVEL / 1ST SEMESTER / SVY412 ..."
-  subPath: string; // subfolders inside the course folder, e.g. "GEODESY TEST"
-  courseKey: string;
-};
-
-type PlannedCourse = {
-  key: string;
-  curriculum: string;
-  academic_year: number;
-  semester: string;
-  course_code: string;
-  course_name: string;
-  existingId?: string;
-};
-
-type Skipped = { path: string; reason: string };
+import {
+  FIRST_SEMESTER,
+  FOLDER,
+  NEW_CURRICULUM,
+  OLD_CURRICULUM,
+  SECOND_SEMESTER,
+  folderIdFromLink,
+  scanDriveFolder,
+  titleFromFileName,
+  type CurriculumChoice,
+  type DriveItem,
+  type ExistingCourse,
+  type PlannedCourse,
+  type PlannedFile,
+  type Skipped,
+} from "@/lib/driveImport";
 
 type LogLine = { text: string; ok: boolean };
 
-const FOLDER = "application/vnd.google-apps.folder";
+const SHORTCUT = "application/vnd.google-apps.shortcut";
 
-// Only real study materials are imported (same types the normal upload form accepts).
-const DOC_EXTS = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx"];
-const IMAGE_EXTS = ["jpg", "jpeg", "png"];
+type RawDriveItem = DriveItem & {
+  shortcutDetails?: { targetId?: string; targetMimeType?: string };
+};
 
-// Folders that hold saved web pages, code builds, etc. — never study materials.
-function isJunkFolder(name: string) {
-  return (
-    /_files$/i.test(name) ||
-    /^\.(vs|git|vscode)$/i.test(name) ||
-    /^(bin|obj|debug|release|node_modules|__macosx)$/i.test(name)
+// A shortcut in Drive points at another file or folder: use what it points at.
+function followShortcut(item: RawDriveItem): DriveItem {
+  if (item.mimeType === SHORTCUT && item.shortcutDetails?.targetId) {
+    return {
+      id: item.shortcutDetails.targetId,
+      name: item.name,
+      mimeType: item.shortcutDetails.targetMimeType || "",
+    };
+  }
+  return { id: item.id, name: item.name, mimeType: item.mimeType, size: item.size };
+}
+
+async function driveError(res: Response) {
+  const body = await res.json().catch(() => ({}));
+  return new Error(
+    body?.error?.message ||
+      `Google Drive returned ${res.status}. Check the API key and that the folder is shared "Anyone with the link".`
   );
 }
 
-function fileExt(name: string) {
-  const m = name.match(/\.([A-Za-z0-9]+)$/);
-  return m ? m[1].toLowerCase() : "";
-}
-const MAX_SIZE = 50 * 1024 * 1024;
-
-// Google Docs/Sheets/Slides have no file to download, so export them.
-const EXPORTS: Record<string, { mime: string; ext: string }> = {
-  "application/vnd.google-apps.document": { mime: "application/pdf", ext: "pdf" },
-  "application/vnd.google-apps.presentation": { mime: "application/pdf", ext: "pdf" },
-  "application/vnd.google-apps.spreadsheet": {
-    mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ext: "xlsx",
-  },
-};
-
-function folderIdFromLink(link: string) {
-  const m =
-    link.match(/folders\/([a-zA-Z0-9_-]+)/) || link.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (m) return m[1];
-  return /^[a-zA-Z0-9_-]{15,}$/.test(link.trim()) ? link.trim() : null;
-}
-
-function parseCurriculum(name: string) {
-  const n = name.toUpperCase();
-  if (n.includes("OLD")) return "Old Curriculum";
-  if (n.includes("NEW") || n.includes("CCMAS")) return "New Curriculum";
-  return null;
-}
-
-function parseYear(name: string) {
-  const n = name.toUpperCase();
-  const level = n.match(/([1-5])00\s*L/);
-  if (level) return Number(level[1]);
-  const year = n.match(/(?:YEAR|YR)\s*([1-5])/);
-  return year ? Number(year[1]) : null;
-}
-
-function parseSemester(name: string) {
-  const n = name.toUpperCase();
-  if (/\b(1ST|FIRST|1)\b/.test(n) && n.includes("SEM")) return "First Semester";
-  if (/\b(2ND|SECOND|2)\b/.test(n) && n.includes("SEM")) return "Second Semester";
-  if (n.includes("HARMATTAN")) return "First Semester";
-  if (n.includes("RAIN")) return "Second Semester";
-  return null;
-}
-
-function parseCourse(name: string) {
-  const m = name.trim().match(/^([A-Za-z]{2,4})\s*-?\s*(\d{3}[A-Za-z]?)\s*[-–:.]?\s*(.*)$/);
-  if (!m) return null;
-  return {
-    code: (m[1] + m[2]).toUpperCase(),
-    name: m[3].trim() || (m[1] + m[2]).toUpperCase(),
-  };
-}
-
-function normCode(code: string) {
-  return code.replace(/\s+/g, "").toUpperCase();
-}
-
-function titleFromFileName(name: string) {
-  return name.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[_]+/g, " ").trim() || name;
+async function getFolder(folderId: string, apiKey: string): Promise<DriveItem> {
+  const params = new URLSearchParams({
+    fields: "id, name, mimeType, shortcutDetails(targetId, targetMimeType)",
+    supportsAllDrives: "true",
+    key: apiKey,
+  });
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${folderId}?${params}`);
+  if (!res.ok) throw await driveError(res);
+  const item = followShortcut(await res.json());
+  if (item.mimeType !== FOLDER) {
+    throw new Error("That link is to a file, not a folder. Paste the link of the folder that holds it.");
+  }
+  return item;
 }
 
 async function listChildren(folderId: string, apiKey: string) {
@@ -146,7 +86,7 @@ async function listChildren(folderId: string, apiKey: string) {
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: "nextPageToken, files(id, name, mimeType, size)",
+      fields: "nextPageToken, files(id, name, mimeType, size, shortcutDetails(targetId, targetMimeType))",
       pageSize: "1000",
       supportsAllDrives: "true",
       includeItemsFromAllDrives: "true",
@@ -154,19 +94,19 @@ async function listChildren(folderId: string, apiKey: string) {
     });
     if (pageToken) params.set("pageToken", pageToken);
     const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`);
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(
-        body?.error?.message ||
-          `Google Drive returned ${res.status}. Check the API key and that the folder is shared "Anyone with the link".`
-      );
-    }
+    if (!res.ok) throw await driveError(res);
     const data = await res.json();
-    items.push(...(data.files || []));
+    items.push(...((data.files || []) as RawDriveItem[]).map(followShortcut));
     pageToken = data.nextPageToken || "";
   } while (pageToken);
   return items;
 }
+
+const CURRICULUM_OPTIONS: { value: CurriculumChoice; label: string }[] = [
+  { value: OLD_CURRICULUM, label: "Old Curriculum" },
+  { value: NEW_CURRICULUM, label: "New Curriculum" },
+  { value: "detect", label: "Use folder names" },
+];
 
 export default function ImportFromDrive() {
   const router = useRouter();
@@ -175,6 +115,11 @@ export default function ImportFromDrive() {
   const [userId, setUserId] = useState("");
   const [link, setLink] = useState("");
   const [apiKey, setApiKey] = useState(process.env.NEXT_PUBLIC_GOOGLE_API_KEY || "");
+
+  // Where the files go. Curriculum must be chosen; year/semester "" = work it out.
+  const [curriculum, setCurriculum] = useState<CurriculumChoice | "">("");
+  const [year, setYear] = useState("");
+  const [semester, setSemester] = useState("");
 
   const [scanning, setScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
@@ -222,6 +167,13 @@ export default function ImportFromDrive() {
 
   const newCourses = useMemo(() => courses.filter((c) => !c.existingId), [courses]);
 
+  // A new destination means the last preview no longer applies.
+  function changeDestination(update: () => void) {
+    update();
+    setScanned(false);
+    setScanStatus("");
+  }
+
   async function scan() {
     setError("");
     setScanned(false);
@@ -229,6 +181,10 @@ export default function ImportFromDrive() {
     setLog([]);
     setDone(0);
 
+    if (!curriculum) {
+      setError("Choose where to import to: Old Curriculum or New Curriculum.");
+      return;
+    }
     const rootId = folderIdFromLink(link);
     if (!rootId) {
       setError("That doesn't look like a Google Drive folder link.");
@@ -245,9 +201,10 @@ export default function ImportFromDrive() {
     setScanning(true);
     try {
       const key = apiKey.trim();
+      const root = await getFolder(rootId, key);
 
       // Existing course folders and already-imported Drive files
-      const { data: existingCourses, error: cErr } = await fetchAllRows((from, to) =>
+      const { data: existingCourses, error: cErr } = await fetchAllRows<ExistingCourse>((from, to) =>
         supabase
           .from("courses")
           .select("id, course_code, course_name, academic_year, curriculum, semester")
@@ -256,139 +213,40 @@ export default function ImportFromDrive() {
       );
       if (cErr) throw cErr;
 
-      const { data: existingMaterials, error: mErr } = await fetchAllRows((from, to) =>
-        supabase.from("materials").select("file_path").order("id").range(from, to)
+      const { data: existingMaterials, error: mErr } = await fetchAllRows<{ file_path: string }>(
+        (from, to) => supabase.from("materials").select("file_path").order("id").range(from, to)
       );
       if (mErr) throw mErr;
 
       const importedIds = new Set<string>();
-      for (const m of existingMaterials || []) {
+      for (const m of existingMaterials) {
         const hit = String(m.file_path).match(/drive-import\/([a-zA-Z0-9_-]+)__/);
         if (hit) importedIds.add(hit[1]);
       }
 
-      const courseMap = new Map<string, PlannedCourse>();
-      const planned: PlannedFile[] = [];
-      const already: PlannedFile[] = [];
-      const skips: Skipped[] = [];
-      let foldersSeen = 0;
-      let junkFolders = 0;
-      let otherTypes = 0;
-      const allowed = includeImages ? [...DOC_EXTS, ...IMAGE_EXTS] : DOC_EXTS;
-
-      type Ctx = {
-        path: string[];
-        curriculum: string | null;
-        year: number | null;
-        semester: string | null;
-        courseKey: string | null;
-        courseDepth: number;
-      };
-
-      async function walk(folderId: string, ctx: Ctx) {
-        foldersSeen++;
-        setScanStatus(`Scanning folder ${foldersSeen}: ${ctx.path.join(" / ") || "root"}`);
-        const children = await listChildren(folderId, key);
-
-        for (const item of children) {
-          const path = [...ctx.path, item.name];
-
-          if (item.mimeType === FOLDER) {
-            if (isJunkFolder(item.name)) {
-              junkFolders++;
-              continue;
-            }
-            const next: Ctx = { ...ctx, path };
-            if (!ctx.courseKey) {
-              next.curriculum = ctx.curriculum || parseCurriculum(item.name);
-              next.year = ctx.year ?? parseYear(item.name);
-              next.semester = ctx.semester || parseSemester(item.name);
-
-              const course = parseCourse(item.name);
-              if (course && next.curriculum && next.year && next.semester) {
-                const k = [next.curriculum, next.year, next.semester, normCode(course.code)].join("|");
-                if (!courseMap.has(k)) {
-                  const existing = ((existingCourses || []) as Course[]).find(
-                    (c) =>
-                      c.curriculum === next.curriculum &&
-                      c.academic_year === next.year &&
-                      c.semester === next.semester &&
-                      normCode(c.course_code) === normCode(course.code)
-                  );
-                  courseMap.set(k, {
-                    key: k,
-                    curriculum: next.curriculum,
-                    academic_year: next.year,
-                    semester: next.semester,
-                    course_code: course.code,
-                    course_name: existing?.course_name || course.name,
-                    existingId: existing?.id,
-                  });
-                }
-                next.courseKey = k;
-                next.courseDepth = path.length;
-              }
-            }
-            await walk(item.id, next);
-            continue;
-          }
-
-          // A file
-          if (!ctx.courseKey) {
-            skips.push({
-              path: path.join(" / "),
-              reason: "Not inside a course folder (e.g. 'SVY412 - Course Name')",
-            });
-            continue;
-          }
-          if (!EXPORTS[item.mimeType] && !allowed.includes(fileExt(item.name))) {
-            otherTypes++;
-            continue;
-          }
-          const size = Number(item.size || 0);
-          if (size > MAX_SIZE) {
-            skips.push({ path: path.join(" / "), reason: "Larger than 50MB" });
-            continue;
-          }
-
-          const pf: PlannedFile = {
-            driveId: item.id,
-            name: item.name,
-            mimeType: item.mimeType,
-            size,
-            drivePath: path.join(" / "),
-            subPath: path.slice(ctx.courseDepth, -1).join(" / "),
-            courseKey: ctx.courseKey,
-          };
-          if (importedIds.has(item.id)) already.push(pf);
-          else planned.push(pf);
-        }
-      }
-
-      await walk(rootId, {
-        path: [],
-        curriculum: null,
-        year: null,
-        semester: null,
-        courseKey: null,
-        courseDepth: 0,
+      const result = await scanDriveFolder({
+        root,
+        listChildren: (id) => listChildren(id, key),
+        existingCourses,
+        importedIds,
+        destination: {
+          curriculum,
+          year: year ? Number(year) : null,
+          semester: semester || null,
+        },
+        includeImages,
+        onFolder: (n, path) => setScanStatus(`Scanning folder ${n}: ${path || root.name}`),
       });
 
-      // Only keep course folders that actually receive files (no empty folders).
-      const used = new Set([...planned, ...already].map((f) => f.courseKey));
-      setCourses(
-        [...courseMap.values()]
-          .filter((c) => used.has(c.key))
-          .sort((a, b) => a.key.localeCompare(b.key))
-      );
-      setFiles(planned);
-      setAlreadyImported(already);
-      setSkipped(skips);
+      setCourses(result.courses);
+      setFiles(result.files);
+      setAlreadyImported(result.alreadyImported);
+      setSkipped(result.skipped);
       setScanned(true);
       setScanStatus(
-        `Scanned ${foldersSeen} folders. Ignored ${otherTypes} non-document files (web pages, code, videos, etc.)` +
+        `Scanned ${result.foldersSeen} folders in "${root.name}". Ignored ${result.otherTypes} non-document files (web pages, code, videos, etc.)` +
           (includeImages ? "" : " and images") +
-          ` and ${junkFolders} saved-webpage/code folders.`
+          ` and ${result.junkFolders} saved-webpage/code folders.`
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Scan failed.");
@@ -567,10 +425,86 @@ export default function ImportFromDrive() {
       <div className="space-y-6">
         {/* Step 1 */}
         <section className="card space-y-5 p-5 sm:p-6">
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">1</span>
-            <h2 className="text-lg font-bold">Scan a folder</h2>
+          <StepHeading n={1} title="Choose where to import to" />
+
+          <div>
+            <p id="dest-curriculum" className="field-label">Curriculum</p>
+            <div
+              className="inline-flex flex-wrap rounded-xl border border-line bg-surface p-1"
+              role="radiogroup"
+              aria-labelledby="dest-curriculum"
+            >
+              {CURRICULUM_OPTIONS.map((o) => {
+                const active = curriculum === o.value;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={scanning || importing}
+                    onClick={() => changeDestination(() => setCurriculum(o.value))}
+                    className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                      active ? "bg-brand-soft text-brand-ink" : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-sm text-muted">
+              {curriculum === "detect"
+                ? "Files go to Old or New curriculum by the Drive folders they're in (folders named \"Old Curriculum\" or \"New Curriculum\")."
+                : curriculum
+                  ? `Everything in the Drive folder goes into ${curriculum}.`
+                  : "Pick the curriculum these files belong to."}
+            </p>
           </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+            <div>
+              <label htmlFor="dest-year" className="field-label">Year</label>
+              <select
+                id="dest-year"
+                value={year}
+                disabled={scanning || importing}
+                onChange={(e) => changeDestination(() => setYear(e.target.value))}
+                className="input"
+              >
+                <option value="">Work it out</option>
+                {[1, 2, 3, 4, 5].map((y) => (
+                  <option key={y} value={y}>
+                    Year {y} ({y}00 Level)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="dest-semester" className="field-label">Semester</label>
+              <select
+                id="dest-semester"
+                value={semester}
+                disabled={scanning || importing}
+                onChange={(e) => changeDestination(() => setSemester(e.target.value))}
+                className="input"
+              >
+                <option value="">Work it out</option>
+                <option value={FIRST_SEMESTER}>First</option>
+                <option value={SECOND_SEMESTER}>Second</option>
+              </select>
+            </div>
+          </div>
+          <p className="text-sm text-muted">
+            &quot;Work it out&quot; uses folder names like &quot;300 Level&quot; or &quot;1st Semester&quot;, then the
+            course code (SVY 301 is Year 3, First Semester; SVY 302 is Second Semester). Courses already in the
+            portal keep their place. Course folders that don&apos;t exist yet are created for you.
+          </p>
+        </section>
+
+        {/* Step 2 */}
+        <section className="card space-y-5 p-5 sm:p-6">
+          <StepHeading n={2} title="Scan a Drive folder" />
 
           <div>
             <label htmlFor="drive-link" className="field-label">Google Drive folder link</label>
@@ -612,7 +546,7 @@ export default function ImportFromDrive() {
             <span>Also import images (JPG/PNG), e.g. photographed past questions</span>
           </label>
 
-          <button onClick={scan} disabled={scanning || importing} className="btn btn-primary">
+          <button onClick={scan} disabled={scanning || importing || !curriculum} className="btn btn-primary">
             <SearchIcon size={18} />
             {scanning ? "Scanning…" : "Scan folder"}
           </button>
@@ -621,13 +555,10 @@ export default function ImportFromDrive() {
           {error && <p className="notice notice-error">{error}</p>}
         </section>
 
-        {/* Step 2 */}
+        {/* Step 3 */}
         {scanned && (
           <section className="card space-y-5 p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">2</span>
-              <h2 className="text-lg font-bold">Check and import</h2>
-            </div>
+            <StepHeading n={3} title="Check and import" />
 
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="New course folders" value={newCourses.length} />
@@ -648,7 +579,9 @@ export default function ImportFromDrive() {
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-2">
                             <strong>{c.course_code}</strong>
-                            <span className="truncate">{c.course_name}</span>
+                            {c.course_name !== c.course_code && (
+                              <span className="truncate">{c.course_name}</span>
+                            )}
                             {!c.existingId && (
                               <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold text-amber-950">
                                 New folder
@@ -658,6 +591,7 @@ export default function ImportFromDrive() {
                           <span className="block text-xs text-muted">
                             {c.curriculum} · Year {c.academic_year} · {c.semester} · {cf.length} new file(s)
                             {prev ? ` · ${prev} already imported` : ""}
+                            {c.guessed && !c.existingId && " · year/semester taken from the course code"}
                           </span>
                         </span>
                       </summary>
@@ -683,8 +617,8 @@ export default function ImportFromDrive() {
                   {skipped.length} file(s) will be skipped
                 </summary>
                 <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm">
-                  {skipped.map((s) => (
-                    <li key={s.path}>
+                  {skipped.map((s, i) => (
+                    <li key={i}>
                       {s.path} — <em>{s.reason}</em>
                     </li>
                   ))}
@@ -738,6 +672,17 @@ export default function ImportFromDrive() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+function StepHeading({ n, title }: { n: number; title: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-on-brand">
+        {n}
+      </span>
+      <h2 className="text-lg font-bold">{title}</h2>
+    </div>
   );
 }
 
