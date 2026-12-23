@@ -4,6 +4,13 @@ import { deleteObjects, putObject } from "@/lib/b2";
 
 const USE_B2 = process.env.NEXT_PUBLIC_FILE_STORAGE === "b2";
 
+// Big files (up to 50MB) need time to download from Drive and upload again.
+export const maxDuration = 60;
+
+// Errors come back with `retry: true` only when waiting may help (Google or
+// storage busy). Anything else fails at once so the import keeps moving.
+const RETRYABLE_DRIVE_REASONS = ["rateLimitExceeded", "userRateLimitExceeded", "backendError", "internalError"];
+
 // Server-side import of ONE Google Drive file into the portal.
 // The server (not the admin's browser) downloads the file from Drive,
 // uploads it to the "materials" bucket and publishes it under its course.
@@ -96,14 +103,21 @@ export async function POST(request: Request) {
     if (!driveRes.ok) {
       const text = await driveRes.text().catch(() => "");
       let msg = `Google Drive returned ${driveRes.status}`;
+      let reason = "";
       try {
-        msg = JSON.parse(text)?.error?.message || msg;
+        const err = JSON.parse(text)?.error;
+        msg = err?.message || msg;
+        reason = err?.errors?.[0]?.reason || "";
       } catch {}
-      // 403/429 = Google is rate limiting; tell the browser to wait and retry
-      return NextResponse.json(
-        { error: msg, retry: driveRes.status === 403 || driveRes.status === 429 || driveRes.status >= 500 },
-        { status: 502 }
-      );
+      if (driveRes.status === 404) {
+        msg = "Google Drive can't find this file, or it isn't shared \"Anyone with the link\".";
+      } else if (reason === "downloadQuotaExceeded") {
+        msg = "Google has paused downloads of this file for today (too many downloads). Try it again tomorrow.";
+      }
+      // Busy/rate limited: tell the browser to wait and retry
+      const retry =
+        driveRes.status === 429 || driveRes.status >= 500 || RETRYABLE_DRIVE_REASONS.includes(reason);
+      return NextResponse.json({ error: msg, retry }, { status: retry ? 502 : 422 });
     }
     const buffer = Buffer.from(await driveRes.arrayBuffer());
     if (buffer.length > MAX_SIZE) {
@@ -129,7 +143,10 @@ export async function POST(request: Request) {
         .from("materials")
         .upload(filePath, buffer, { upsert: true, contentType });
       if (upErr) {
-        return NextResponse.json({ error: "Storage: " + upErr.message, retry: true }, { status: 500 });
+        // Size limits, file-type rules and a full storage plan won't fix themselves: fail now.
+        const status = Number((upErr as { status?: number }).status) || 0;
+        const retry = !status || status === 429 || status >= 500;
+        return NextResponse.json({ error: "Storage: " + upErr.message, retry }, { status: retry ? 500 : 422 });
       }
     }
 
@@ -147,7 +164,7 @@ export async function POST(request: Request) {
     if (insErr) {
       if (USE_B2) await deleteObjects([filePath]).catch(() => {});
       else await adminClient.storage.from("materials").remove([filePath]);
-      return NextResponse.json({ error: "Database: " + insErr.message, retry: true }, { status: 500 });
+      return NextResponse.json({ error: "Database: " + insErr.message }, { status: 422 });
     }
 
     return NextResponse.json({ ok: true });
