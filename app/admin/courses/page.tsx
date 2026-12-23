@@ -6,6 +6,12 @@ import { supabase } from "@/lib/supabase";
 import AppShell, { EmptyState } from "@/components/AppShell";
 import { FolderIcon } from "@/components/icons";
 
+// A course whose name is just its code (e.g. made by the Drive import).
+function needsTitle(course: { course_code: string; course_name: string }) {
+  const norm = (v: string) => (v || "").replace(/[\s_.-]+/g, "").toUpperCase();
+  return !course.course_name?.trim() || norm(course.course_name) === norm(course.course_code);
+}
+
 type Course = {
   id: string;
   curriculum: string;
@@ -30,6 +36,12 @@ export default function ManageCourses() {
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [viewCurriculum, setViewCurriculum] = useState("Old Curriculum");
+
+  // Renaming one course at a time
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState("");
 
   useEffect(() => {
     async function initialize() {
@@ -144,6 +156,60 @@ export default function ManageCourses() {
     await loadCourses();
   }
 
+  function startRename(course: Course) {
+    setRenamingId(course.id);
+    setDraftName(needsTitle(course) ? "" : course.course_name);
+    setRenameError("");
+  }
+
+  function cancelRename() {
+    setRenamingId(null);
+    setDraftName("");
+    setRenameError("");
+  }
+
+  async function saveRename(course: Course) {
+    const name = draftName.replace(/\s+/g, " ").trim();
+    if (!name) {
+      setRenameError("Enter a course title.");
+      return;
+    }
+    if (name === course.course_name) {
+      cancelRename();
+      return;
+    }
+
+    setRenameSaving(true);
+    setRenameError("");
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("Login session expired. Please log in again.");
+
+      const res = await fetch("/api/admin/courses", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ id: course.id, course_name: name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Server returned ${res.status}`);
+
+      const saved: string = data?.course?.course_name ?? name;
+      setCourses((prev) => prev.map((c) => (c.id === course.id ? { ...c, course_name: saved } : c)));
+      cancelRename();
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : "Couldn't rename the course.");
+    } finally {
+      setRenameSaving(false);
+    }
+  }
+
+  const untitled = courses.filter((c) => c.curriculum === viewCurriculum && needsTitle(c)).length;
+
   return (
     <AppShell
       title="Courses"
@@ -252,6 +318,13 @@ export default function ManageCourses() {
             })}
           </div>
 
+          {!loading && untitled > 0 && (
+            <p className="notice notice-warning mb-4 text-sm">
+              {untitled} {untitled === 1 ? "course" : "courses"} in {viewCurriculum} only {untitled === 1 ? "has" : "have"} a
+              code for a name. Use Rename to give {untitled === 1 ? "it" : "them"} a proper title.
+            </p>
+          )}
+
           {loading ? (
             <div className="space-y-3">
               {[0, 1, 2].map((i) => (
@@ -285,20 +358,77 @@ export default function ManageCourses() {
                             <p className="text-sm text-muted">No courses added yet.</p>
                           ) : (
                             <ul className="divide-y divide-line">
-                              {semesterCourses.map((course) => (
-                                <li key={course.id} className="flex items-center gap-3 py-2">
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-bold">{course.course_code}</p>
-                                    <p className="truncate text-sm text-muted">{course.course_name}</p>
-                                  </div>
-                                  <button
-                                    onClick={() => handleDeleteCourse(course)}
-                                    className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-danger hover:bg-danger-soft"
-                                  >
-                                    Delete
-                                  </button>
-                                </li>
-                              ))}
+                              {semesterCourses.map((course) =>
+                                renamingId === course.id ? (
+                                  <li key={course.id} className="py-2">
+                                    <form
+                                      onSubmit={(e) => {
+                                        e.preventDefault();
+                                        saveRename(course);
+                                      }}
+                                      className="space-y-2"
+                                    >
+                                      <label htmlFor={`rename-${course.id}`} className="block text-sm font-bold">
+                                        {course.course_code} title
+                                      </label>
+                                      <input
+                                        id={`rename-${course.id}`}
+                                        value={draftName}
+                                        onChange={(e) => setDraftName(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Escape") cancelRename();
+                                        }}
+                                        placeholder="e.g. Introduction to Surveying"
+                                        maxLength={150}
+                                        autoFocus
+                                        className="input"
+                                      />
+                                      {renameError && <p className="notice notice-error text-sm">{renameError}</p>}
+                                      <div className="flex gap-2">
+                                        <button type="submit" disabled={renameSaving} className="btn btn-primary">
+                                          {renameSaving ? "Saving…" : "Save"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={cancelRename}
+                                          disabled={renameSaving}
+                                          className="btn btn-secondary"
+                                        >
+                                          Cancel
+                                        </button>
+                                      </div>
+                                    </form>
+                                  </li>
+                                ) : (
+                                  <li key={course.id} className="flex items-center gap-1.5 py-2">
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-bold">{course.course_code}</p>
+                                      {needsTitle(course) ? (
+                                        <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                                          Needs a title
+                                        </p>
+                                      ) : (
+                                        <p className="truncate text-sm text-muted">{course.course_name}</p>
+                                      )}
+                                    </div>
+                                    <button
+                                      onClick={() => startRename(course)}
+                                      disabled={renameSaving}
+                                      aria-label={`Rename ${course.course_code}`}
+                                      className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-brand-ink hover:bg-brand-soft"
+                                    >
+                                      Rename
+                                    </button>
+                                    <button
+                                      onClick={() => handleDeleteCourse(course)}
+                                      aria-label={`Delete ${course.course_code}`}
+                                      className="rounded-lg px-2.5 py-1.5 text-sm font-semibold text-danger hover:bg-danger-soft"
+                                    >
+                                      Delete
+                                    </button>
+                                  </li>
+                                )
+                              )}
                             </ul>
                           )}
                         </div>
