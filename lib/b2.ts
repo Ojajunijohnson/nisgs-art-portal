@@ -36,15 +36,25 @@ export async function presignedUrl(key: string, method: "GET" | "PUT", seconds: 
   return signed.url;
 }
 
-/** Uploads a file from the server (used by the Google Drive import). */
+/**
+ * Uploads a file from the server (used by the Google Drive import).
+ * On failure the error has `status`, the HTTP status Backblaze returned.
+ */
 export async function putObject(key: string, body: ArrayBuffer | Uint8Array, contentType: string) {
   const { client, bucket, endpoint } = config();
-  const res = await client.fetch(objectUrl(endpoint, bucket, key).toString(), {
+  const bytes = body instanceof Uint8Array ? body : new Uint8Array(body);
+  // Sign, then send the bytes ourselves. client.fetch() passes the body on as a
+  // stream, which Node uploads without a Content-Length header, and Backblaze
+  // (like S3) refuses that with "411 MissingContentLength".
+  const signed = await client.sign(objectUrl(endpoint, bucket, key).toString(), {
     method: "PUT",
-    body: body as BodyInit,
     headers: { "Content-Type": contentType },
   });
-  if (!res.ok) throw new Error(`Backblaze upload failed (${res.status}): ${await res.text()}`);
+  const res = await fetch(signed.url, { method: "PUT", headers: signed.headers, body: bytes as BodyInit });
+  if (!res.ok) {
+    const error = new Error(`Backblaze upload failed (${res.status}): ${await res.text()}`);
+    throw Object.assign(error, { status: res.status });
+  }
 }
 
 /** Deletes files. Missing files count as deleted. Returns the keys that failed. */

@@ -133,9 +133,12 @@ export async function POST(request: Request) {
       try {
         await putObject(filePath, buffer, contentType);
       } catch (e) {
+        // Retry only when Backblaze is busy or unreachable; a refused upload won't fix itself.
+        const status = Number((e as { status?: number })?.status) || 0;
+        const retry = !status || status === 429 || status >= 500;
         return NextResponse.json(
-          { error: "Storage: " + (e instanceof Error ? e.message : "upload failed"), retry: true },
-          { status: 500 }
+          { error: "Storage: " + (e instanceof Error ? e.message : "upload failed"), retry },
+          { status: retry ? 500 : 422 }
         );
       }
     } else {
