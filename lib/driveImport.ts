@@ -183,7 +183,7 @@ const NOT_COURSE_PREFIXES = new Set([
 ]);
 
 const CODE_RE =
-  /(?<![A-Za-z0-9])([A-Za-z]{2,4})[\s_.-]*(\d{3})(?![0-9])(?!\s*(?:L|LVL|LEVEL)(?![A-Za-z]))/g;
+  /(?<![A-Za-z0-9])([A-Za-z]{2,4})[\s_.-]*(\d{3})(?![0-9])(?!\s*(?:L|LVL|LEVEL)(?![A-Za-z]))/gi;
 
 /** Finds a course code like "SVY 412" anywhere in a name. Returns it as "SVY 412" plus the rest of the name. */
 export function parseCourseCode(name: string) {
