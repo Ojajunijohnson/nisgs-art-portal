@@ -39,6 +39,13 @@ import {
 
 type LogLine = { text: string; ok: boolean };
 
+// What each upload worker is doing right now (shown while importing).
+type Activity = { text: string; waiting: boolean } | null;
+
+// When Google or storage is busy, wait this long (seconds) before trying again.
+const RETRY_WAITS = [10, 30, 60, 120];
+const MAX_TRIES = RETRY_WAITS.length + 1;
+
 const SHORTCUT = "application/vnd.google-apps.shortcut";
 
 type RawDriveItem = DriveItem & {
@@ -136,6 +143,7 @@ export default function ImportFromDrive() {
   const [done, setDone] = useState(0);
   const [log, setLog] = useState<LogLine[]>([]);
   const [finished, setFinished] = useState(false);
+  const [activity, setActivity] = useState<Activity[]>([]);
 
   useEffect(() => {
     async function init() {
@@ -304,6 +312,11 @@ export default function ImportFromDrive() {
       const key = apiKey.trim();
       let count = 0;
       const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const now: Activity[] = [null, null];
+      const show = (w: number, a: Activity) => {
+        now[w] = a;
+        setActivity([...now]);
+      };
 
       class RetryableError extends Error {}
 
@@ -346,25 +359,40 @@ export default function ImportFromDrive() {
         }
         const data = await res.json().catch(() => ({}));
         if (res.ok) return;
-        const msg = data?.error || `Server returned ${res.status}`;
-        if (data?.retry || res.status === 504 || res.status >= 500) throw new RetryableError(msg);
+        // No JSON error means Vercel itself failed (e.g. a timeout), not our code.
+        const platform = !data?.error;
+        const msg =
+          data?.error ||
+          (res.status === 504 ? "the server took too long (timed out)" : `Server returned ${res.status}`);
+        // Only wait and retry when it may help; other errors fail at once.
+        if (data?.retry === true || res.status === 429 || (platform && res.status >= 500)) {
+          throw new RetryableError(msg);
+        }
         throw new Error(msg);
       }
 
-      async function worker() {
+      async function worker(w: number) {
         while (queue.length) {
           const f = queue.shift()!;
           let lastErr: unknown = null;
-          // Up to 8 tries; when Google or the network is busy, wait longer each time.
-          for (let attempt = 0; attempt < 8; attempt++) {
+          for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+            show(w, {
+              text: `Uploading ${f.drivePath}` + (attempt ? ` (try ${attempt + 1} of ${MAX_TRIES})` : ""),
+              waiting: false,
+            });
             try {
               await uploadOne(f);
               lastErr = null;
               break;
             } catch (e) {
               lastErr = e;
-              if (!(e instanceof RetryableError)) break;
-              await sleep(Math.min(15000 * 2 ** attempt, 300000));
+              if (!(e instanceof RetryableError) || attempt === MAX_TRIES - 1) break;
+              const wait = RETRY_WAITS[attempt];
+              show(w, {
+                text: `${f.drivePath}: ${e.message}. Trying again in ${wait}s (try ${attempt + 2} of ${MAX_TRIES}).`,
+                waiting: true,
+              });
+              await sleep(wait * 1000);
             }
           }
           if (lastErr) {
@@ -379,12 +407,14 @@ export default function ImportFromDrive() {
           count++;
           setDone(count);
         }
+        show(w, null);
       }
 
-      await Promise.all([worker(), worker()]);
+      await Promise.all([worker(0), worker(1)]);
       setFinished(true);
     } finally {
       setImporting(false);
+      setActivity([]);
     }
   }
 
@@ -639,7 +669,7 @@ export default function ImportFromDrive() {
         )}
 
         {/* Progress */}
-        {(log.length > 0 || finished) && (
+        {(importing || log.length > 0 || finished) && (
           <section className="card space-y-4 p-5 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-bold">{finished ? "Import finished" : "Progress"}</h2>
@@ -655,6 +685,18 @@ export default function ImportFromDrive() {
                 {done - failed} uploaded, {failed} failed, {skipped.length} skipped.
                 {failed > 0 && " Run Scan again to retry only the failed files."}
               </p>
+            )}
+            {importing && activity.some(Boolean) && (
+              <div className="space-y-2" aria-live="polite">
+                {activity.map(
+                  (a, i) =>
+                    a && (
+                      <p key={i} className={a.waiting ? "notice notice-warning text-sm" : "text-sm text-muted"}>
+                        {a.text}
+                      </p>
+                    )
+                )}
+              </div>
             )}
             <div className="max-h-96 space-y-1 overflow-y-auto rounded-xl bg-surface-2 p-3 font-mono text-xs">
               {log.map((l, i) => (
